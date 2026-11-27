@@ -10,6 +10,7 @@
 #   tools/build-signed.sh --version 1.2.3  set an exact version
 #   tools/build-signed.sh --no-bump        rebuild the current version (no commit/tag)
 #   tools/build-signed.sh --no-notarize    sign only, no bump (quick local check)
+#   tools/build-signed.sh --no-clean       skip `cargo clean --release` (faster rebuild)
 # Other arguments go to `cargo tauri build`.
 #
 # Output: src-tauri/target/release/bundle/dmg/Scuttle_<version>_aarch64.dmg
@@ -56,12 +57,14 @@ die() { echo "error: $*" >&2; exit 1; }
 [[ "$(uname -m)" == arm64 ]] || die "build on an Apple Silicon Mac (the Homebrew cask expects Scuttle_<version>_aarch64.dmg)"
 
 notarize=1
+clean=1
 bump=patch
 new_version=""
 args=()
 while (( $# )); do
   case "$1" in
     --no-notarize) notarize=0 ;;
+    --no-clean) clean=0 ;;
     --patch|--minor|--major) bump="${1#--}" ;;
     --no-bump) bump=none ;;
     --version)
@@ -171,6 +174,12 @@ mkdir -p "$shim_dir"
 printf '#!/bin/sh\nexec /usr/bin/actool "$@" </dev/null\n' > "$shim_dir/actool"
 chmod +x "$shim_dir/actool"
 
+# Start from a clean release profile so nothing stale ends up in the bundle.
+# Only target/release goes; debug builds and the shim above stay.
+if (( clean )); then
+  echo "Cleaning release build…"
+  cargo clean --release --manifest-path "$root/src-tauri/Cargo.toml"
+fi
 # Remove old bundles so only this build's output is checked below.
 rm -rf "$bundle_dir/macos" "$bundle_dir/dmg"
 PATH="$shim_dir:$PATH" cargo tauri build --bundles app,dmg ${args[@]+"${args[@]}"} # also updates Cargo.lock

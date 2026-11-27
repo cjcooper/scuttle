@@ -104,9 +104,11 @@ tools/build-signed.sh                    # bump patch, sign, notarize, commit + 
 tools/build-signed.sh --minor            # or --major, or --version 1.2.3
 tools/build-signed.sh --no-bump          # rebuild the current version, no commit
 tools/build-signed.sh --no-notarize      # sign only, no bump (quick local check)
+tools/build-signed.sh --no-clean         # skip `cargo clean --release` (faster rebuild)
 ```
 
 The script:
+- runs `cargo clean --release` first, so the release is built from scratch (debug builds are kept);
 - signs with the hardened runtime using your Developer ID Application certificate;
 - has Apple notarize the app and the dmg, and staples the tickets;
 - checks the result with `codesign`, `stapler` and `spctl`.
