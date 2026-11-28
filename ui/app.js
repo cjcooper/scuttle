@@ -1053,6 +1053,39 @@ listen("status", () => {
   else call("login_item_get", undefined, { quiet: true }).then(renderLoginItem).catch(() => {});
 });
 
+// ------------------------------------------------------------------ sleep
+
+const SLEEP_HINTS = {
+  none: "Containers and the VM keep running. macOS still suspends the VM while the Mac sleeps, but it runs during brief background wakes.",
+  pause: "When the display sleeps (or the lid closes), running containers are paused (docker pause), so the VM idles. They resume where they left off on wake.",
+  stop: "Containers are paused when the display sleeps; the VM stops when the Mac sleeps. On wake the VM starts again (10–30 s) and the containers that were running start again. Uses the least power.",
+};
+
+function renderSleepPolicy(p) {
+  $("#sleep-action").value = p.action;
+  $("#sleep-battery-only").checked = p.batteryOnly;
+  $("#sleep-battery-only").disabled = p.action === "none";
+  let hint = SLEEP_HINTS[p.action] || "";
+  if (p.action === "stop" && status && !status.managesVm) hint += ` ${status.providerName} has no VM to stop, so its containers are paused instead.`;
+  $("#sleep-hint").textContent = hint;
+}
+
+let sleepPolicy = null;
+async function saveSleepPolicy() {
+  const policy = { action: $("#sleep-action").value, batteryOnly: $("#sleep-battery-only").checked };
+  try {
+    sleepPolicy = await call("sleep_policy_set", { policy });
+  } catch {
+    sleepPolicy = await call("sleep_policy_get");
+  }
+  renderSleepPolicy(sleepPolicy);
+}
+$("#sleep-action").addEventListener("change", saveSleepPolicy);
+$("#sleep-battery-only").addEventListener("change", saveSleepPolicy);
+call("sleep_policy_get", undefined, { quiet: true }).then((p) => renderSleepPolicy((sleepPolicy = p))).catch(() => {});
+// The hint names the selected provider.
+listen("status", () => { if (sleepPolicy) renderSleepPolicy(sleepPolicy); });
+
 // ------------------------------------------------------- pinned toolbars
 
 // List toolbars stick right under the page header, whose height varies

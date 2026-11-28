@@ -74,6 +74,20 @@
         <p class="hint">Opened at login, the app stays in the menu bar without opening this window.</p>
       </div>
       <div class="card">
+        <h2>Sleep</h2>
+        <div class="row">
+          <label>When the Mac sleeps
+            <select id="sleep-action">
+              <option value="none">Keep containers running</option>
+              <option value="pause">Pause containers</option>
+              <option value="stop">Stop the VM</option>
+            </select>
+          </label>
+          <label class="check"><input type="checkbox" id="sleep-battery-only" /> Only on battery</label>
+        </div>
+        <p class="hint" id="sleep-hint"></p>
+      </div>
+      <div class="card">
         <h2>Profiles</h2>
         <table>
           <thead><tr><th>Name</th><th>State</th><th>Arch</th><th>CPUs</th><th>Memory</th><th>Disk</th><th>Runtime / Detail</th><th></th></tr></thead>

@@ -4,8 +4,8 @@
 //! `docker stats --no-stream` (about every 3 s; the call itself waits ~2 s
 //! for two CPU readings) and keeps the last 15 minutes in memory, so graphs
 //! have history as soon as the page opens. Sampling stops once nobody has
-//! polled for a while, and history is dropped when the selected engine
-//! changes.
+//! polled for a while, or while the Mac or its displays sleep. History is
+//! dropped when the selected engine changes.
 //!
 //! Compose membership comes from the `com.docker.compose.project` /
 //! `.service` labels, so stacks started outside the app group too.
@@ -134,7 +134,9 @@ impl Stats {
                 g.engine = engine;
             }
             g.last_poll = Some(Instant::now());
-            !std::mem::replace(&mut g.running, true)
+            // Don't start sampling while the Mac or its displays sleep.
+            !app.state::<crate::power::Power>().dormant()
+                && !std::mem::replace(&mut g.running, true)
         };
         if start {
             self.spawn(app.clone());
@@ -167,7 +169,7 @@ impl Stats {
                 let idle = {
                     let g = this.0.lock().unwrap();
                     g.last_poll.map_or(true, |t| t.elapsed() > IDLE)
-                };
+                } || app.state::<crate::power::Power>().dormant();
                 if idle {
                     this.0.lock().unwrap().running = false;
                     return;

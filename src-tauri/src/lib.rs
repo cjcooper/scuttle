@@ -11,9 +11,11 @@ mod history;
 mod login;
 mod menu;
 mod migrate;
+mod power;
 mod process;
 mod runtime;
 mod shell;
+mod sleep;
 mod state;
 mod stats;
 mod terminal;
@@ -89,6 +91,8 @@ pub fn run() {
             commands::pull_image,
             commands::get_settings,
             commands::set_preferences,
+            commands::sleep_policy_get,
+            commands::sleep_policy_set,
             commands::save_preset,
             commands::delete_preset,
             commands::preview_run,
@@ -147,6 +151,8 @@ pub fn run() {
             app.manage(state::AppState::new(settings));
             app.manage(shell::ShellSessions::default());
             app.manage(stats::Stats::default());
+            app.manage(sleep::SleepActions::default());
+            power::init(app.handle());
             app.manage(login::Launcher::new(app.handle())?);
             login::refresh(app.handle());
             app.manage(history::History::load(

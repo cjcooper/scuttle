@@ -16,6 +16,12 @@ Scuttle was previously called **Container Desktop**. On first start it copies se
   - **Compose ▸** each registered stack with its status (● running, ◐ partly running, ○ stopped), and **Up / Stop / Restart / Down… / Logs**
   - Remove Dangling Images, Prune Build Cache, and Open Dashboard
 - **Runtime**: pick a provider and profile, start, stop and restart it, and inspect every profile's CPU, memory and disk
+- **Sleep** (Runtime page): what happens when the Mac sleeps, by default only on battery:
+  - **Keep containers running** (default).
+  - **Pause containers**: `docker pause` every running container when the display sleeps or the lid closes, so the VM idles; `docker unpause` on wake.
+  - **Stop the VM**: pause when the display sleeps, stop the VM when the Mac sleeps, then on wake start it again along with the containers that were running. Providers without a VM pause instead.
+
+  Wake only undoes what the app did; containers you paused yourself stay paused. Independently of this setting, the app stops polling while the Mac or its display sleeps, and polls every 60 s instead of 10 s on battery while the dashboard is hidden.
 - **Images ▸ Local**: pull; list, filter and multi-select remove; remove dangling or all unused images; prune the build cache; view disk usage. Each image has **Delete** (removes that tag, or an untagged image by ID, after confirming; if a stopped container uses it, offers to force), **Shell**, which runs `docker run -it --rm --user <shell user> --entrypoint <shell> IMAGE` in your terminal, and **Run…**, which prefills the Run form.
 - **Images ▸ Build**: build context and Dockerfile pickers, tags, platform, target stage, build args, no-cache and pull options, with streamed BuildKit output
 - **Compose**: register Docker Compose stacks with these settings:
