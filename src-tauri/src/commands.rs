@@ -437,6 +437,32 @@ pub fn set_preferences(app: AppHandle, preferences: Preferences) -> Result<()> {
     Ok(())
 }
 
+/// What happens to containers and the VM when the Mac sleeps.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SleepPolicy {
+    pub action: crate::sleep::SleepAction,
+    pub battery_only: bool,
+}
+
+#[tauri::command]
+pub fn sleep_policy_get(state: State<'_, AppState>) -> SleepPolicy {
+    let p = state.preferences();
+    SleepPolicy {
+        action: p.on_sleep,
+        battery_only: p.on_sleep_battery_only,
+    }
+}
+
+#[tauri::command]
+pub fn sleep_policy_set(state: State<'_, AppState>, policy: SleepPolicy) -> Result<SleepPolicy> {
+    state.update_settings(|s| {
+        s.preferences.on_sleep = policy.action;
+        s.preferences.on_sleep_battery_only = policy.battery_only;
+    })?;
+    Ok(sleep_policy_get(state))
+}
+
 /// Insert or replace (by name) a run preset.
 #[tauri::command]
 pub fn save_preset(app: AppHandle, preset: RunPreset) -> Result<Vec<RunPreset>> {

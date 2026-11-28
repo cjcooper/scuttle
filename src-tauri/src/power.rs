@@ -7,6 +7,9 @@
 //! - On battery (or in Low Power Mode) the tray poller runs less often while
 //!   the dashboard is hidden.
 //!
+//! - Sleep and wake are also passed to [`crate::sleep`], which can pause
+//!   containers or stop the VM.
+//!
 //! On other platforms the machine is never treated as asleep or on battery.
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -33,11 +36,15 @@ impl Power {
         self.0.system_asleep.load(Ordering::SeqCst) || self.0.screens_asleep.load(Ordering::SeqCst)
     }
 
-    fn set(&self, flag: &AtomicBool, value: bool) {
+    /// Set a flag. Returns true when this woke the machine from dormant.
+    fn set(&self, flag: &AtomicBool, value: bool) -> bool {
+        let was = self.dormant();
         flag.store(value, Ordering::SeqCst);
         if !self.dormant() {
             self.0.woke.notify_waiters();
+            return was;
         }
+        false
     }
 
     /// Sleep for `dur`, then, if the machine is dormant, keep waiting until
@@ -73,7 +80,8 @@ pub fn on_battery() -> bool {
 pub fn init(app: &AppHandle) {
     let power = Power::default();
     app.manage(power.clone());
-    imp::observe(power);
+    let app = app.clone();
+    imp::observe(power, move |event| crate::sleep::on_event(&app, event));
 }
 
 #[cfg(target_os = "macos")]
@@ -90,6 +98,7 @@ mod imp {
     use objc2_foundation::{NSNotification, NSNotificationName, NSProcessInfo};
 
     use super::Power;
+    use crate::sleep::Event;
 
     #[link(name = "IOKit", kind = "framework")]
     extern "C" {
@@ -116,7 +125,7 @@ mod imp {
         }
     }
 
-    pub fn observe(power: Power) {
+    pub fn observe(power: Power, on_event: impl Fn(Event) + Clone + 'static) {
         let center = NSWorkspace::sharedWorkspace().notificationCenter();
         // (notification, which flag, asleep?)
         let events: [(&NSNotificationName, bool, bool); 4] = unsafe {
@@ -128,17 +137,25 @@ mod imp {
             ]
         };
         for (name, system, asleep) in events {
-            let power = power.clone();
+            let (power, on_event) = (power.clone(), on_event.clone());
             let block = RcBlock::new(move |_: NonNull<NSNotification>| {
                 let flag = if system {
                     &power.0.system_asleep
                 } else {
                     &power.0.screens_asleep
                 };
-                power.set(flag, asleep);
+                let was_awake = !power.dormant();
+                let woke = power.set(flag, asleep);
+                match (asleep, system) {
+                    _ if woke => on_event(Event::Awake),
+                    (true, true) => on_event(Event::SystemWillSleep),
+                    // Displays sleeping after the system did needs nothing.
+                    (true, false) if was_awake => on_event(Event::ScreensSleep),
+                    _ => {}
+                }
             });
             // SAFETY: no object filter; a nil queue runs the block on the
-            // posting (main) thread, and the block only touches atomics.
+            // posting (main) thread, which the block (and `on_event`) expect.
             let token = unsafe {
                 center.addObserverForName_object_queue_usingBlock(Some(name), None, None, &block)
             };
@@ -151,12 +168,13 @@ mod imp {
 #[cfg(not(target_os = "macos"))]
 mod imp {
     use super::Power;
+    use crate::sleep::Event;
 
     pub fn on_battery() -> bool {
         false
     }
 
-    pub fn observe(_power: Power) {}
+    pub fn observe(_power: Power, _on_event: impl Fn(Event) + Clone + 'static) {}
 }
 
 #[cfg(test)]
@@ -173,7 +191,7 @@ mod tests {
         };
         tokio::time::sleep(Duration::from_millis(50)).await;
         assert!(!waiter.is_finished(), "should wait while screens sleep");
-        p.set(&p.0.screens_asleep, false);
+        assert!(p.set(&p.0.screens_asleep, false), "reports the wake");
         tokio::time::timeout(Duration::from_secs(1), waiter)
             .await
             .expect("returns on wake")

@@ -259,6 +259,29 @@ impl Docker {
         self.run(args, Duration::from_secs(60)).await.map(|_| ())
     }
 
+    /// `docker container <verb> ID...` for several containers at once.
+    async fn container_batch(&self, verb: &str, ids: &[String]) -> Result<()> {
+        if ids.is_empty() {
+            return Ok(());
+        }
+        let mut args = vec!["container", verb];
+        args.extend(ids.iter().map(String::as_str));
+        self.run(&args, Duration::from_secs(60)).await.map(|_| ())
+    }
+
+    /// Freeze containers' processes (cgroup freezer); `unpause` thaws them.
+    pub async fn pause(&self, ids: &[String]) -> Result<()> {
+        self.container_batch("pause", ids).await
+    }
+
+    pub async fn unpause(&self, ids: &[String]) -> Result<()> {
+        self.container_batch("unpause", ids).await
+    }
+
+    pub async fn start(&self, ids: &[String]) -> Result<()> {
+        self.container_batch("start", ids).await
+    }
+
     pub async fn build(&self, req: &BuildRequest, sink: LineSink) -> Result<()> {
         let mut args: Vec<String> = vec!["build".into(), "--progress=plain".into()];
         if let Some(f) = non_empty(&req.dockerfile) {

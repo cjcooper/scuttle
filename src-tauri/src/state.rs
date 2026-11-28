@@ -44,6 +44,10 @@ pub struct Preferences {
     pub shell: String,
     /// When opened at login, start the selected provider/profile.
     pub start_provider_at_login: bool,
+    /// What to do with containers and the VM when the Mac sleeps.
+    pub on_sleep: crate::sleep::SleepAction,
+    /// Apply `on_sleep` only on battery.
+    pub on_sleep_battery_only: bool,
 }
 
 impl Default for Preferences {
@@ -54,6 +58,8 @@ impl Default for Preferences {
             custom_user: String::new(),
             shell: "auto".into(),
             start_provider_at_login: true,
+            on_sleep: crate::sleep::SleepAction::None,
+            on_sleep_battery_only: true,
         }
     }
 }
