@@ -18,6 +18,8 @@ use crate::state::{AppState, Status};
 const TRAY_ID: &str = "main";
 const TRAY_TASK: &str = "tray";
 const POLL_INTERVAL: Duration = Duration::from_secs(10);
+/// On battery with the dashboard hidden, poll less often.
+const BATTERY_POLL_INTERVAL: Duration = Duration::from_secs(60);
 
 /// Menu items whose text/enabled state changes with the runtime status.
 struct TrayItems {
@@ -494,9 +496,11 @@ async fn refresh_containers(app: &AppHandle, engine_up: bool) {
 }
 
 /// Poll the runtime periodically so the tray stays current even when the VM
-/// or containers are changed from a terminal.
+/// or containers are changed from a terminal. Pauses while the Mac or its
+/// displays sleep (refreshing on wake) and slows down on battery.
 pub fn spawn_status_poller(app: AppHandle) {
     tauri::async_runtime::spawn(async move {
+        let power = app.state::<crate::power::Power>().inner().clone();
         loop {
             let up = commands::refresh_status(&app)
                 .await
@@ -504,9 +508,21 @@ pub fn spawn_status_poller(app: AppHandle) {
                 .unwrap_or(false);
             refresh_containers(&app, up).await;
             refresh_stacks(&app).await;
-            tokio::time::sleep(POLL_INTERVAL).await;
+            power.pause(poll_interval(&app)).await;
         }
     });
+}
+
+fn poll_interval(app: &AppHandle) -> Duration {
+    let dashboard_open = app
+        .get_webview_window("main")
+        .and_then(|w| w.is_visible().ok())
+        .unwrap_or(false);
+    if !dashboard_open && crate::power::on_battery() {
+        BATTERY_POLL_INTERVAL
+    } else {
+        POLL_INTERVAL
+    }
 }
 
 /// `compose:<action>:<stack id>` from the Compose submenu.

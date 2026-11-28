@@ -11,6 +11,7 @@ mod history;
 mod login;
 mod menu;
 mod migrate;
+mod power;
 mod process;
 mod runtime;
 mod shell;
@@ -147,6 +148,7 @@ pub fn run() {
             app.manage(state::AppState::new(settings));
             app.manage(shell::ShellSessions::default());
             app.manage(stats::Stats::default());
+            power::init(app.handle());
             app.manage(login::Launcher::new(app.handle())?);
             login::refresh(app.handle());
             app.manage(history::History::load(
