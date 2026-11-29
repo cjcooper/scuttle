@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Publishes the dmg made by tools/build-signed.sh as a GitHub release, which
-# is what the Homebrew cask (cjcooper/homebrew-tap, Casks/scuttle.rb) installs:
+# is what the Homebrew cask (Casks/scuttle.rb in this repo) installs:
 #
 #   https://github.com/cjcooper/scuttle/releases/download/v<version>/Scuttle_<version>_aarch64.dmg
 #
@@ -11,18 +11,21 @@
 # Run on main, right after `tools/build-signed.sh` (which commits and tags
 # v<version> but doesn't push). Before uploading it checks that:
 #   - the branch is main, the tree is clean, v<version> is in its history,
-#     and nothing built into the app changed since (only tools/, README.md
-#     or .github/ may, so fixing these scripts after a build is fine);
+#     and nothing built into the app changed since (only tools/, Casks/,
+#     README.md or .github/ may, so fixing these after a build is fine);
 #   - the dmg is Scuttle_<version>_aarch64.dmg, is signed, notarized and
 #     stapled, and holds Scuttle.app at version <version> for arm64;
 #   - the .sha256 next to it matches the dmg.
-# Then it pushes main and the tag, creates the release marked "latest" (the
-# cask's livecheck uses :github_latest), downloads the asset again to verify
-# its SHA-256, and prints the values for the cask.
+# Then it pushes the tag, creates the release marked "latest" (the cask's
+# livecheck uses :github_latest) and downloads the asset again to verify its
+# SHA-256. Only then does it set version and sha256 in Casks/scuttle.rb,
+# commit that on main and push main, so the cask on main never names a
+# release that isn't up yet.
 set -euo pipefail
 
 repo="cjcooper/scuttle"
-tap_cask="cjcooper/tap/scuttle"
+cask="Casks/scuttle.rb"
+tap_cask="cjcooper/scuttle/scuttle"
 root="$(cd "$(dirname "$0")/.." && pwd)"
 manifest="src-tauri/Cargo.toml"
 
@@ -34,7 +37,7 @@ while (( $# )); do
   case "$1" in
     --dry-run) dry_run=1 ;;
     --clobber) clobber=1 ;;
-    -h|--help) sed -n '2,21p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,23p' "$0"; exit 0 ;;
     *) die "unknown argument: $1" ;;
   esac
   shift
@@ -63,7 +66,7 @@ git rev-parse -q --verify "refs/tags/$tag" >/dev/null \
 tag_commit="$(git rev-parse "$tag^{commit}")"
 git merge-base --is-ancestor "$tag_commit" HEAD || die "$tag isn't in main's history"
 # The dmg was built at the tag; anything that goes into the app must be unchanged.
-changed="$(git diff --name-only "$tag_commit" HEAD -- . ':!tools' ':!README.md' ':!.github')"
+changed="$(git diff --name-only "$tag_commit" HEAD -- . ':!tools' ':!README.md' ':!.github' ':!Casks')"
 [[ -z "$changed" ]] || die "changed since $tag, so the dmg is stale; release a new version:
 $changed"
 git fetch -q origin main --tags
@@ -75,6 +78,11 @@ remote_tag="$(git ls-remote --tags origin \
 if [[ -n "$remote_tag" && "$remote_tag" != "$tag_commit" ]]; then
   die "origin's $tag points at a different commit"
 fi
+
+# --- cask -------------------------------------------------------------------
+[[ -f "$cask" ]] || die "missing $cask"
+grep -qE '^  version "[^"]*"$' "$cask" || die "no 'version \"…\"' line in $cask"
+grep -qE '^  sha256 "[^"]*"$' "$cask" || die "no 'sha256 \"…\"' line in $cask"
 
 # --- dmg --------------------------------------------------------------------
 [[ -f "$dmg" ]] || die "missing $dmg; run tools/build-signed.sh"
@@ -116,13 +124,14 @@ gh release view "$tag" -R "$repo" >/dev/null 2>&1 && release_exists=1
 
 if (( dry_run )); then
   echo
-  echo "Dry run: would push main and $tag to origin, then"
-  (( release_exists )) && echo "  replace the assets of release $tag" \
-                       || echo "  create release $tag (latest) with $name and $name.sha256"
+  echo "Dry run: would push $tag to origin, then"
+  (( release_exists )) && echo "  replace the assets of release $tag," \
+                       || echo "  create release $tag (latest) with $name and $name.sha256,"
+  echo "  set $cask to version \"$version\", sha256 \"$sha256\", commit it and push main"
   exit 0
 fi
 
-git push origin main "refs/tags/$tag"
+git push origin "refs/tags/$tag"
 
 if (( release_exists )); then
   gh release upload "$tag" "$dmg" "$sha_file" -R "$repo" --clobber
@@ -139,11 +148,20 @@ remote_sha="$(curl -fsSL "$url" | shasum -a 256 | cut -d' ' -f1)"
 latest="$(gh release view -R "$repo" --json tagName -q .tagName)"
 [[ "$latest" == "$tag" ]] || echo "warning: GitHub's latest release is $latest, not $tag (livecheck uses latest)" >&2
 
+# --- cask -------------------------------------------------------------------
+sed -i '' -E \
+  -e "s/^  version \"[^\"]*\"$/  version \"$version\"/" \
+  -e "s/^  sha256 \"[^\"]*\"$/  sha256 \"$sha256\"/" \
+  "$cask"
+if git diff --quiet -- "$cask"; then
+  echo "$cask already has $version / $sha256"
+else
+  git add "$cask"
+  git commit -q -m "chore(cask): scuttle $version"
+  echo "Committed $cask: version $version, sha256 $sha256"
+fi
+git push origin main
+
 echo
 echo "Published $url"
-echo
-echo "Cask (Casks/scuttle.rb):"
-echo "  version \"$version\""
-echo "  sha256 \"$sha256\""
-echo
-echo "Or: brew bump-cask-pr --version $version --sha256 $sha256 $tap_cask"
+echo "Check the cask: brew update && brew audit --cask --strict $tap_cask"

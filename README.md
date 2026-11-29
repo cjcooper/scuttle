@@ -129,15 +129,26 @@ The release dmg is `src-tauri/target/release/bundle/dmg/Scuttle_<version>_aarch6
 
 ### Publishing (GitHub release + Homebrew)
 
-The Homebrew cask (`Casks/scuttle.rb` in `cjcooper/homebrew-tap`) installs `https://github.com/cjcooper/scuttle/releases/download/v<version>/Scuttle_<version>_aarch64.dmg`. To publish, on `main`:
+This repo is its own Homebrew tap: the cask is [`Casks/scuttle.rb`](Casks/scuttle.rb), and it installs `https://github.com/cjcooper/scuttle/releases/download/v<version>/Scuttle_<version>_aarch64.dmg`. To install:
+
+```sh
+brew tap cjcooper/scuttle https://github.com/cjcooper/scuttle
+brew install --cask cjcooper/scuttle/scuttle
+```
+
+(The URL is needed because the repo isn't named `homebrew-…`.)
+
+To publish, on `main`:
 
 ```sh
 tools/build-signed.sh                    # bump, sign, notarize, commit + tag
 tools/publish-release.sh --dry-run       # optional: every check, nothing pushed
-tools/publish-release.sh                 # push main + tag, create the GitHub release
+tools/publish-release.sh                 # push the tag, create the release, update the cask, push main
 ```
 
-`publish-release.sh` needs `gh` logged in. It checks that HEAD on a clean `main` is tagged `v<version>`; that the dmg has the right name, matches its `.sha256`, and is notarized and stapled; and that it holds an arm64 `Scuttle.app` at that version. Then it pushes, creates the release marked latest (the cask's livecheck follows the latest release), downloads the asset again to verify its SHA-256, and prints the `version` / `sha256` for the cask, along with a `brew bump-cask-pr` command. `--clobber` replaces the assets of a release that already exists. A changed dmg means a new `sha256` in the cask.
+`publish-release.sh` needs `gh` logged in. It checks that a clean `main` has the tag `v<version>` in its history, with nothing built into the app changed since (only `tools/`, `Casks/`, `README.md` and `.github/` may change); that the dmg has the right name, matches its `.sha256`, and is notarized and stapled; and that it holds an arm64 `Scuttle.app` at that version. Then it pushes the tag, creates the release marked latest (the cask's livecheck follows the latest release) and downloads the asset again to verify its SHA-256. Only after that does it set `version` and `sha256` in the cask, commit it as `chore(cask): scuttle <version>` and push `main`, so the cask on `main` never names a release that isn't up yet. `--clobber` replaces the assets of a release that already exists; the cask gets the new dmg's `sha256` the same way.
+
+Check a cask change with `brew audit --cask --strict cjcooper/scuttle/scuttle` (after `brew update`, or edit the tapped copy with `brew edit --cask`).
 
 One-time setup:
 

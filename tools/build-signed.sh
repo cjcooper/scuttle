@@ -185,7 +185,7 @@ rm -rf "$bundle_dir/macos" "$bundle_dir/dmg"
 PATH="$shim_dir:$PATH" cargo tauri build --bundles app,dmg ${args[@]+"${args[@]}"} # also updates Cargo.lock
 
 app="$bundle_dir/macos/Scuttle.app"
-# The Homebrew cask (cjcooper/homebrew-tap, Casks/scuttle.rb) downloads
+# The Homebrew cask (Casks/scuttle.rb) downloads
 # exactly this name from the v<version> GitHub release; Apple Silicon only.
 dmg="$bundle_dir/dmg/Scuttle_${new_version}_aarch64.dmg"
 [[ -d "$app" ]] || die "expected $app; got: $(ls "$bundle_dir/macos")"
