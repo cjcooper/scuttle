@@ -1,6 +1,6 @@
 cask "scuttle" do
-  version "0.1.11"
-  sha256 "7926df48f6dd53a8dd16584f5fa8867bb0305972e96caf83327adea1d6cf236c"
+  version "0.1.12"
+  sha256 "7de562b1ab374d07baef448362b06eefda0e30df74f88398d678bdc3d6e1e9dc"
 
   url "https://github.com/cjcooper/scuttle/releases/download/v#{version}/Scuttle_#{version}_aarch64.dmg"
   name "Scuttle"
