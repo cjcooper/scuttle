@@ -28,7 +28,7 @@ jobs:
             os: windows-latest
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Linux build packages
         if: runner.os == 'Linux'
@@ -43,7 +43,7 @@ jobs:
           workspaces: src-tauri
 
       - name: Install the Tauri CLI
-        run: cargo install --locked tauri-cli@2.12.1
+        run: cargo install --locked tauri-cli@2.13.0
 
       - name: Lint
         working-directory: src-tauri
@@ -59,7 +59,7 @@ jobs:
           # AppImage tooling runs without FUSE on CI runners.
           APPIMAGE_EXTRACT_AND_RUN: 1
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: scuttle-${{ matrix.name }}
           path: |
