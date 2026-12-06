@@ -168,7 +168,7 @@ impl Stats {
             loop {
                 let idle = {
                     let g = this.0.lock().unwrap();
-                    g.last_poll.map_or(true, |t| t.elapsed() > IDLE)
+                    g.last_poll.is_none_or(|t| t.elapsed() > IDLE)
                 } || app.state::<crate::power::Power>().dormant();
                 if idle {
                     this.0.lock().unwrap().running = false;

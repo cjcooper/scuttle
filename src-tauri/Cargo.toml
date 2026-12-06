@@ -5,7 +5,7 @@ description = "Menu bar controller for Colima, Docker and similar container runt
 authors = ["it-problems"]
 license = "MIT"
 edition = "2021"
-rust-version = "1.80"
+rust-version = "1.94"
 
 [lib]
 name = "scuttle_lib"

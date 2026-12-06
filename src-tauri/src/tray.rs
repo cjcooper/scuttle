@@ -60,8 +60,7 @@ pub fn init(app: &AppHandle) -> tauri::Result<()> {
     app.manage(TrayState::default());
     let menu = build_menu(app)?;
     TrayIconBuilder::with_id(TRAY_ID)
-        .icon(Image::from_bytes(Indicator::Error.png())?)
-        .icon_as_template(true)
+        .icon_templated(Image::from_bytes(Indicator::Error.png())?)
         .tooltip("Scuttle")
         .menu(&menu)
         .show_menu_on_left_click(true)
@@ -368,8 +367,7 @@ fn set_indicator(app: &AppHandle, indicator: Indicator) {
         return;
     }
     if let (Some(tray), Ok(img)) = (app.tray_by_id(TRAY_ID), Image::from_bytes(indicator.png())) {
-        let _ = tray.set_icon(Some(img));
-        let _ = tray.set_icon_as_template(true);
+        let _ = tray.set_icon_templated(Some(img));
         *cur = Some(indicator);
     }
 }
