@@ -7,6 +7,8 @@
 
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
+use std::path::Path;
+use std::process::Stdio;
 use std::time::Duration;
 
 use crate::error::{AppError, Result};
@@ -109,6 +111,13 @@ impl VolumeInfo {
             .map(|(_, v)| v)
     }
 }
+
+/// Image for the throwaway containers that export, import and clone
+/// volumes: small, with `tar` and `cp -a`.
+pub const VOLUME_HELPER_IMAGE: &str = "alpine";
+
+/// Volume transfers can move a lot of data.
+const VOLUME_TRANSFER_TIMEOUT: Duration = Duration::from_secs(3600);
 
 /// Which containers mount each volume, from lines of
 /// `{{.Names}}\t{{.Mounts}}` (mounts are volume names or host paths).
@@ -448,6 +457,122 @@ impl Docker {
             .await?
             .trim()
             .to_string())
+    }
+
+    pub async fn volume_exists(&self, name: &str) -> bool {
+        self.run(
+            &["volume", "inspect", "--format", "{{.Name}}", name],
+            Duration::from_secs(10),
+        )
+        .await
+        .is_ok()
+    }
+
+    /// Run a throwaway helper container with no network; its stdout/stdin
+    /// are the given files. Returns stderr's text on failure.
+    async fn volume_helper(
+        &self,
+        args: &[&str],
+        stdin: Option<std::fs::File>,
+        stdout: Option<std::fs::File>,
+    ) -> Result<()> {
+        let mut argv = vec!["container", "run", "--rm", "--network", "none"];
+        if stdin.is_some() {
+            argv.push("--interactive");
+        }
+        argv.extend(args);
+        let mut cmd = self.command(&argv)?;
+        cmd.stdin(stdin.map_or_else(Stdio::null, Stdio::from))
+            .stdout(stdout.map_or_else(Stdio::null, Stdio::from))
+            .stderr(Stdio::piped());
+        let child = cmd.spawn()?;
+        let out = tokio::time::timeout(VOLUME_TRANSFER_TIMEOUT, child.wait_with_output())
+            .await
+            .map_err(|_| AppError::msg("timed out after an hour"))??;
+        if out.status.success() {
+            Ok(())
+        } else {
+            Err(AppError::msg(
+                String::from_utf8_lossy(&out.stderr).trim().to_string(),
+            ))
+        }
+    }
+
+    /// Write volume `name`'s contents to `file` as a gzipped tar.
+    pub async fn export_volume(&self, name: &str, file: &Path) -> Result<()> {
+        let mount = format!("{name}:/v:ro");
+        let out = std::fs::File::create(file)?;
+        let result = self
+            .volume_helper(
+                &[
+                    "-v",
+                    &mount,
+                    VOLUME_HELPER_IMAGE,
+                    "tar",
+                    "-czf",
+                    "-",
+                    "-C",
+                    "/v",
+                    ".",
+                ],
+                None,
+                Some(out),
+            )
+            .await;
+        if result.is_err() {
+            let _ = std::fs::remove_file(file);
+        }
+        result
+    }
+
+    /// Unpack a gzipped tar into volume `name`, creating it if needed.
+    /// `replace` empties the volume first; otherwise files are merged.
+    pub async fn import_volume(&self, name: &str, file: &Path, replace: bool) -> Result<()> {
+        let mount = format!("{name}:/v");
+        let input = std::fs::File::open(file)?;
+        let script = if replace {
+            "find /v -mindepth 1 -delete && tar -xzf - -C /v"
+        } else {
+            "tar -xzf - -C /v"
+        };
+        self.volume_helper(
+            &["-v", &mount, VOLUME_HELPER_IMAGE, "sh", "-c", script],
+            Some(input),
+            None,
+        )
+        .await
+    }
+
+    /// Copy volume `source` into a new volume `target`, keeping owners and
+    /// modes.
+    pub async fn clone_volume(&self, source: &str, target: &str) -> Result<()> {
+        let target = target.trim();
+        if target.is_empty() {
+            return Err(AppError::msg("Enter a name for the copy"));
+        }
+        if self.volume_exists(target).await {
+            return Err(AppError::msg(format!(
+                "a volume named {target} already exists"
+            )));
+        }
+        let from = format!("{source}:/from:ro");
+        let to = format!("{target}:/to");
+        self.volume_helper(
+            &[
+                "-v",
+                &from,
+                "-v",
+                &to,
+                VOLUME_HELPER_IMAGE,
+                "cp",
+                "-a",
+                "/from/.",
+                "/to/",
+            ],
+            None,
+            None,
+        )
+        .await
     }
 
     pub async fn remove_volumes(&self, names: &[String], force: bool) -> Result<String> {

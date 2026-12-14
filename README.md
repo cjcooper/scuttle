@@ -30,6 +30,7 @@ Scuttle was previously called **Container Desktop**. On first start it copies se
   - **Delete** one or a multi-selection, after confirming; **Force** passes `--force`.
   - **Remove unused anonymous volumes** (`docker volume prune`) or **all unused volumes**, named ones too (`--all`), after confirming.
   - **Browse** opens a throwaway `alpine` shell with the volume mounted at `/volume`, with no network.
+  - **Export…** saves the volume's files as a `.tar.gz`; **Import…** unpacks one into the volume, replacing or merging with its files; **Import file…** (next to Create) unpacks one into a new volume; **Clone…** copies the volume into a new one, keeping owners and modes. These run in throwaway `alpine` containers with no network, streaming through docker, so they work whichever host folders the VM mounts.
 - **Compose**: register Docker Compose stacks with these settings:
   - a directory, `-f` files in order, project name, profiles, env files and extra environment;
   - **Set UID and GID to my user**, for compose files using `user: "$UID:$GID"`;

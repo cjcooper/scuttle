@@ -10,7 +10,7 @@ Status: ☐ not started · ◐ in progress · ☑ done · ✗ out of scope
 | Status | Feature | Docker Desktop | Scuttle today | Notes |
 |---|---|---|---|---|
 | ☑ | **Volumes view** | List, inspect, delete and prune volumes; see size and which containers use them | Only `-v` in the Run form; volumes are wiped only by `colima delete --data` | Listing from `docker system df -v` (sizes and link counts); users from `docker container ls --format {{.Mounts}}` |
-| ◐ | Volume file browser, export/import/clone | Browse a volume's files; export it to a tarball, import or clone it | **Browse** opens a shell with the volume mounted; no export, import or clone yet | Can be done with a helper container: `docker run --rm -v VOL:/v alpine tar …` |
+| ☑ | Volume file browser, export/import/clone | Browse a volume's files; export it to a tarball, import or clone it | **Browse** (shell with the volume mounted), **Export…**, **Import…**, **Clone…** | Helper containers use `alpine`, pulled on first use |
 | ◐ | **Container logs for every container** | Searchable, filterable log view with timestamps, from the container list | **Logs** on every container row, the Resources container page and compose stacks; windows stay open when the logs end | Still to do: search in the log window, timestamps toggle |
 | ☑ | **Container file browser** | Browse files inside a container; copy in and out (`docker cp`) | **Files** on each container: browse, download, upload | Listing needs a running container with `ls`; no in-place editing or delete yet |
 | ☑ | **Image push and tag** | Push to a registry, add tags | **Push…** on each image: tag and/or push, with ECR profile and SSO handling; recorded in History | |

@@ -100,9 +100,90 @@ function renderVolumes() {
 function volumeActions(v) {
   const browse = el("button", { className: "small", title: `Throwaway ${BROWSE_IMAGE} shell with ${v.name} mounted at ${BROWSE_PATH}` }, "Browse");
   browse.onclick = () => browseVolume(v);
+  const exp = el("button", { className: "small secondary", title: "Save the volume's files as a .tar.gz" }, "Export…");
+  exp.onclick = async () => { exp.disabled = true; await exportVolume(v); exp.disabled = false; };
+  const imp = el("button", { className: "small secondary", title: "Unpack a .tar.gz export into this volume" }, "Import…");
+  imp.onclick = async () => { imp.disabled = true; await importVolume(v.name, true); imp.disabled = false; };
+  const clone = el("button", { className: "small secondary", title: "Copy into a new volume" }, "Clone…");
+  clone.onclick = () => showClone(v, clone);
   const del = el("button", { className: "small danger", title: `docker volume rm ${v.name}` }, "Delete");
   del.onclick = async () => { del.disabled = true; await deleteVolumes([v.name]); del.disabled = false; };
-  return [browse, del];
+  return [browse, exp, imp, clone, del];
+}
+
+const TAR_FILTER = [{ name: "Volume export", extensions: ["tar.gz", "tgz"] }];
+const shortName = (name) => (/^[0-9a-f]{64}$/.test(name) ? name.slice(0, 12) : name);
+
+async function exportVolume(v) {
+  const stamp = new Date().toISOString().slice(0, 10);
+  const file = await dialog.save({ title: `Export ${shortName(v.name)}`, defaultPath: `${shortName(v.name)}-${stamp}.tar.gz`, filters: TAR_FILTER });
+  if (!file) return;
+  if (inUse(v)) toast(`Exporting ${shortName(v.name)} while containers use it; stop them first for a consistent copy.`);
+  logActivity(`Exporting volume ${v.name} to ${file}…`);
+  try {
+    await call("export_volume", { name: v.name, file });
+    logActivity(`Exported volume ${v.name} to ${file}`);
+    toast(`Exported to ${file}`);
+  } catch {
+    // call showed the error.
+  }
+}
+
+/**
+ * Unpack an export into volume `name`. For an existing volume, `ask` offers
+ * the choice of replacing its files or merging into them.
+ */
+async function importVolume(name, ask) {
+  const file = await dialog.open({ title: `Import into ${shortName(name)}`, filters: TAR_FILTER });
+  if (!file) return;
+  let replace = false;
+  if (ask) {
+    replace = await confirmAction(
+      `Replace everything in ${shortName(name)} with the contents of ${baseFile(file)}?\n\nChoose Merge to keep existing files (files in the export overwrite ones with the same path).`,
+      "Import volume", "Replace");
+    if (!replace && !(await confirmAction(`Merge ${baseFile(file)} into ${shortName(name)}?`, "Import volume", "Merge"))) return;
+  }
+  logActivity(`Importing ${file} into volume ${name}…`);
+  try {
+    await call("import_volume", { name, file, replace });
+    logActivity(`Imported ${file} into volume ${name}`);
+    toast(`Imported into ${shortName(name)}`);
+  } catch {
+    // call showed the error.
+  } finally {
+    loadVolumes();
+  }
+}
+const baseFile = (p) => p.split(/[\\/]/).pop();
+
+/** Swap the Clone… button for a name field. */
+function showClone(v, button) {
+  const input = el("input", { value: `${shortName(v.name)}-copy`, placeholder: "New volume name" });
+  const go = el("button", { className: "small" }, "Clone");
+  const cancel = el("button", { className: "small ghost" }, "Cancel");
+  const box = el("span", { className: "row" }, input, go, cancel);
+  button.replaceWith(box);
+  input.focus();
+  input.select();
+  cancel.onclick = renderVolumes;
+  const run = async () => {
+    const target = input.value.trim();
+    if (!target) return input.focus();
+    go.disabled = input.disabled = true;
+    logActivity(`Cloning volume ${v.name} to ${target}…`);
+    try {
+      await call("clone_volume", { source: v.name, target });
+      logActivity(`Cloned volume ${v.name} to ${target}`);
+      toast(`Cloned to ${target}`);
+    } finally {
+      loadVolumes();
+    }
+  };
+  go.onclick = run;
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") run();
+    if (e.key === "Escape") { e.stopPropagation(); renderVolumes(); }
+  });
 }
 
 /** A throwaway shell window with the volume mounted, for looking around. */
@@ -160,7 +241,7 @@ function updateVolumeButtons() {
   $("#volumes-remove").disabled = n === 0;
   $("#volumes-remove").textContent = n ? `Remove selected (${n})` : "Remove selected";
   const up = engineUp();
-  for (const id of ["#volumes-prune-anon", "#volumes-prune-all", "#volume-create"]) $(id).disabled = !up;
+  for (const id of ["#volumes-prune-anon", "#volumes-prune-all", "#volume-create", "#volume-import-new"]) $(id).disabled = !up;
 }
 
 $("#volumes-filter").oninput = renderVolumes;
@@ -191,6 +272,17 @@ $("#volume-form").onsubmit = async (e) => {
     $("#volume-create").disabled = !engineUp();
     loadVolumes();
   }
+};
+
+$("#volume-import-new").onclick = async () => {
+  const name = $("#volume-name").value.trim();
+  if (!name) {
+    $("#volume-name").focus();
+    return toast("Enter a name for the volume to import into", true);
+  }
+  const exists = volumes.some((v) => v.name === name);
+  await importVolume(name, exists);
+  if (!exists) $("#volume-name").value = "";
 };
 
 async function pruneVolumes(all) {

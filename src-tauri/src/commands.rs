@@ -398,6 +398,38 @@ pub async fn remove_volumes(
     state.docker().await?.remove_volumes(&names, force).await
 }
 
+#[tauri::command]
+pub async fn export_volume(state: State<'_, AppState>, name: String, file: String) -> Result<()> {
+    state
+        .docker()
+        .await?
+        .export_volume(&name, std::path::Path::new(&file))
+        .await
+}
+
+#[tauri::command]
+pub async fn import_volume(
+    state: State<'_, AppState>,
+    name: String,
+    file: String,
+    replace: bool,
+) -> Result<()> {
+    state
+        .docker()
+        .await?
+        .import_volume(name.trim(), std::path::Path::new(&file), replace)
+        .await
+}
+
+#[tauri::command]
+pub async fn clone_volume(
+    state: State<'_, AppState>,
+    source: String,
+    target: String,
+) -> Result<()> {
+    state.docker().await?.clone_volume(&source, &target).await
+}
+
 /// `all = false` removes unused anonymous volumes; `true` every unused one.
 #[tauri::command]
 pub async fn prune_volumes(app: AppHandle, all: bool, task_id: String) -> Result<String> {
