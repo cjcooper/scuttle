@@ -417,11 +417,13 @@ function renderContainer(samples, id) {
   shell.onclick = () => call("open_shell", { container: m.name || id });
   const logs = el("button", { className: "small ghost" }, "Logs");
   logs.onclick = () => call("container_logs", { id, name: m.name });
+  const debug = el("button", { className: "small ghost", title: "A busybox shell sharing its processes and network, for images without a shell" }, "Debug");
+  debug.onclick = () => call("debug_shell", { container: m.name || id, name: m.name });
   const commit = el("button", { className: "small ghost", title: "docker container commit: save its filesystem as a new image" }, "Commit…");
   commit.onclick = () => openCommit({ id, name: m.name, image: m.image });
   const exp = el("button", { className: "small ghost", title: "docker container export: its filesystem as a .tar" }, "Export…");
   exp.onclick = () => exportContainer({ id, name: m.name });
-  $("#res-actions").replaceChildren(...(running ? [shell, btn("Restart", "restart"), btn("Stop", "stop")] : [btn("Start", "start", "")]), logs, commit, exp);
+  $("#res-actions").replaceChildren(...(running ? [shell, debug, btn("Restart", "restart"), btn("Stop", "stop")] : [btn("Start", "start", "")]), logs, commit, exp);
 
   const one = (f) => [{ key: f, label: m.name, slot: 0, values: seriesValues(samples, [id], f) }];
   chart("cpu", { title: "CPU", subtitle: "100% = 1 CPU", unit: "pct" }).update(chartData(samples, one("cpu")));

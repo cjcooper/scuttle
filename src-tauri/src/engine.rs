@@ -1135,6 +1135,47 @@ pub struct RunRequest {
     pub aws_profile: Option<String>,
 }
 
+/// The toolbox image for debug shells.
+pub const DEBUG_IMAGE: &str = "busybox:latest";
+
+/// A throwaway toolbox container that shares `container`'s processes and
+/// network, with a shell in its filesystem (`/proc/1/root`). Works when the
+/// image has no shell of its own; the container must be running.
+pub fn debug_run_request(container: &str) -> RunRequest {
+    let target = format!("container:{container}");
+    // Docker names and IDs only use these; anything else is dropped so the
+    // name is safe inside the script's single quotes.
+    let name: String = container
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '-'))
+        .collect();
+    let script = [
+        format!("echo 'Debug shell for {name}: busybox tools, sharing its processes and network.'"),
+        "echo 'Its filesystem is at /proc/1/root, where you start; / is the toolbox.'".into(),
+        "cd /proc/1/root 2>/dev/null || echo 'Cannot open /proc/1/root; try ps, then ls /proc/PID/root.'".into(),
+        format!(r"export PS1='debug:{name} \w # '"),
+        "exec sh".into(),
+    ]
+    .join("; ");
+    RunRequest {
+        image: DEBUG_IMAGE.into(),
+        command: vec!["sh".into(), "-c".into(), script],
+        extra_args: vec![
+            "--pid".into(),
+            target.clone(),
+            "--network".into(),
+            target,
+            // Lets root here read the target's /proc/1/root even when the
+            // target runs as another user.
+            "--cap-add".into(),
+            "SYS_PTRACE".into(),
+        ],
+        interactive: true,
+        remove: true,
+        ..Default::default()
+    }
+}
+
 /// Run `sh -c` with this to get bash when the image has it, else sh.
 pub const AUTO_SHELL: &str =
     "if command -v bash >/dev/null 2>&1; then exec bash -l; else exec sh -l; fi";

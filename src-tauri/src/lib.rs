@@ -109,6 +109,7 @@ pub fn run() {
             commands::image_details,
             commands::scout_available,
             commands::scan_image,
+            commands::debug_shell,
             hub::hub_search,
             hub::hub_tags,
             commands::list_builds,

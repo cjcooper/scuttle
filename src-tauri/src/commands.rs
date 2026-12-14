@@ -621,6 +621,37 @@ pub async fn remove_builder(state: State<'_, AppState>, name: String) -> Result<
     state.docker().await?.remove_builder(&name).await
 }
 
+/// A debug shell for a running container whose image may have no shell:
+/// see [`engine::debug_run_request`].
+#[tauri::command]
+pub fn debug_shell(app: AppHandle, container: String, name: Option<String>) -> Result<()> {
+    let request = engine::debug_run_request(container.trim());
+    let args = engine::run_args(&request)?;
+    let mut entry = history::Entry::new(
+        history::Kind::Shell,
+        format!(
+            "docker {}",
+            args.iter()
+                .map(|a| engine::shell_quote(a))
+                .collect::<Vec<_>>()
+                .join(" ")
+        ),
+    );
+    entry.image = Some(engine::DEBUG_IMAGE.into());
+    history::record(&app, entry);
+    let label = name.filter(|n| !n.trim().is_empty()).unwrap_or(container);
+    shell::open(
+        &app,
+        ShellTarget::Command {
+            title: format!("{label} (debug)"),
+            args,
+            cwd: None,
+            env: Vec::new(),
+        },
+        None,
+    )
+}
+
 /// Trivy, run as a container when Docker Scout isn't installed.
 const TRIVY_IMAGE: &str = "aquasec/trivy:latest";
 /// Keeps Trivy's vulnerability database between scans.
@@ -1167,6 +1198,23 @@ pub async fn colima_prune(app: AppHandle, task_id: String) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn debug_shell_request() {
+        let args = engine::run_args(&engine::debug_run_request("web-1")).unwrap();
+        let line = args.join(" ");
+        assert!(
+            line.contains("--pid container:web-1 --network container:web-1"),
+            "{line}"
+        );
+        assert!(line.contains("--rm") && line.contains("-it"));
+        assert!(line.contains("busybox:latest sh -c"));
+        let script = args.last().unwrap();
+        assert!(script.contains("cd /proc/1/root"));
+        // Odd characters never reach the script.
+        let args = engine::run_args(&engine::debug_run_request("a'b;rm")).unwrap();
+        assert!(args.last().unwrap().contains("debug:abrm "));
+    }
 
     #[test]
     fn scan_commands() {

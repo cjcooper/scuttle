@@ -87,7 +87,19 @@ function ended(message) {
   // An expired AWS SSO session: offer sign-in, then reconnect.
   signInProfile = message?.match(SIGN_IN)?.[1] ?? null;
   $("#sso").hidden = !signInProfile;
+  $("#debug").hidden = true;
 }
+
+// `docker exec` exits 126/127 when the shell isn't in the image: offer a
+// debug shell, which brings its own.
+$("#debug").onclick = async () => {
+  try {
+    await invoke("debug_shell", { container: session.target.container, name: session.target.container });
+    currentWindow.close();
+  } catch (e) {
+    ended(String(e));
+  }
+};
 
 $("#sso").onclick = async () => {
   const profile = signInProfile;
@@ -164,6 +176,10 @@ function handleOutput(out) {
     } else {
       term.write(`\r\n\x1b[2m[${out.message}]\x1b[0m\r\n`);
       ended(`${out.message} Reconnect to start again.`);
+      if (session?.target?.kind === "exec" && (out.code === 126 || out.code === 127)) {
+        $("#shell-ended-text").textContent = `${out.message} The image may have no ${options?.shell && options.shell !== "auto" ? options.shell : "sh or bash"}; try another shell, or a debug shell.`;
+        $("#debug").hidden = false;
+      }
     }
   }
 }
