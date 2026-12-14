@@ -1,0 +1,57 @@
+# Docker Desktop feature gap
+
+Features Docker Desktop has that Scuttle does not, as of Scuttle 0.1.13 (December 2026). Docker
+Desktop changes often, so this list is a starting point, not a complete inventory.
+
+Status: ☐ not started · ◐ in progress · ☑ done · ✗ out of scope
+
+## Priority 1: daily development work
+
+| Status | Feature | Docker Desktop | Scuttle today | Notes |
+|---|---|---|---|---|
+| ◐ | **Volumes view** | List, inspect, delete and prune volumes; see size and which containers use them | Only `-v` in the Run form; volumes are wiped only by `colima delete --data` | Listing from `docker system df -v` (sizes and link counts); users from `docker container ls --format {{.Mounts}}` |
+| ☐ | Volume file browser, export/import/clone | Browse a volume's files; export it to a tarball, import or clone it | — | Can be done with a helper container: `docker run --rm -v VOL:/v alpine tar …` |
+| ☐ | **Container logs for every container** | Searchable, filterable log view with timestamps, from the container list | Logs on the Resources container page and on compose stacks | Add **Logs** to the Containers list; search, timestamps and follow toggle |
+| ☐ | **Container file browser** | Browse files inside a container; copy in and out (`docker cp`) | — | |
+| ☐ | **Image push and tag** | Push to a registry, add tags | Pull, build, run and delete only | Reuse the ECR/AWS profile handling for push |
+| ☐ | **Registry sign-in** | `docker login` from the UI; Docker Hub sign-in | ECR via credential helpers and AWS SSO only | |
+| ☐ | **Networks** | Not in the GUI either, as far as I know; worth having in an engine UI | — | List, create, remove, prune; show attached containers |
+
+## Priority 2: images and builds
+
+| Status | Feature | Docker Desktop | Scuttle today | Notes |
+|---|---|---|---|---|
+| ☐ | Image layers and history | Per-layer size and the Dockerfile command behind it | — | `docker image history --no-trunc --format json` |
+| ☐ | Image save/load | Export an image to a tarball, load one | — | `docker save` / `docker load` |
+| ☐ | Docker Hub search, remote repos and tags | Search Hub; browse remote tags | — | |
+| ☐ | Vulnerability scanning (Docker Scout) | CVEs, SBOM, base-image advice | — | Could use `docker scout` if installed, or Trivy/Grype |
+| ☐ | Builds history | Past builds with timings, cache use and logs | One build streamed at a time | |
+| ☐ | Builder management | `docker buildx` builders, multi-platform builders, Build Cloud | — | |
+| ☐ | `docker commit` / container export | Turn a container into an image or tarball | — | |
+
+## Priority 3: platform and app behaviour
+
+| Status | Feature | Docker Desktop | Scuttle today | Notes |
+|---|---|---|---|---|
+| ☐ | Kubernetes UI | One-click cluster, reset, context switcher | Colima k3s settings only | Add reset and `kubectl` context switching |
+| ☐ | Proxy settings | HTTP/HTTPS proxy for the engine | Only via `daemon.json` or the VM environment | |
+| ☐ | Resource Saver (idle shutdown) | Stops the VM after N idle minutes | Sleep policy tied to Mac sleep and battery | |
+| ☐ | Notifications | Pull/build finished, container failed | — | Tauri notification plugin |
+| ☐ | Auto-update | Built in | Homebrew only | Tauri updater plugin |
+| ☐ | Troubleshoot page | Diagnostics bundle, factory reset, clean/purge data | Colima Data tab covers part | |
+| ☐ | Docker Debug | Shell into slim images without a shell | Shell needs a shell in the image | |
+| ☐ | Docker Model Runner UI | Pull and run models | Colima `model runner` setting only | |
+| ✗ | Extensions marketplace | | | Large surface; no plan |
+| ✗ | Dev Environments, Docker Init | | | |
+| ✗ | Ask Gordon (AI assistant) | | | |
+| ✗ | Enterprise admin (ECI, Settings Management, sign-in enforcement, Registry Access Management) | | | |
+
+## Where Scuttle already goes further
+
+- Several providers (Colima, Podman, Docker contexts) with per-profile VM configuration
+- Run presets and paste-a-`docker run` form
+- History with run again and edit
+- Registered compose stacks with start-with-app and on-quit behaviour
+- ECR and AWS SSO handling
+- Sleep and battery policies
+- Per-compose-project resource graphs
