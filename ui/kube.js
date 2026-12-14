@@ -5,6 +5,7 @@ const LOOKS_PRODUCTION = /(^|[^a-z])(prd|prod|production|live)([^a-z]|$)/i;
 
 async function loadKube() {
   loadKubeColima();
+  loadModels();
   try {
     renderContexts(await call("kube_contexts", {}, { quiet: true }));
   } catch (e) {
@@ -88,3 +89,45 @@ async function kubeAction(action) {
 
 for (const action of ["start", "stop", "reset", "delete"]) $(`#kube-${action}`).onclick = () => kubeAction(action);
 $("#kube-refresh").onclick = loadKube;
+
+// ------------------------------------------------------------------ models
+
+async function loadModels() {
+  const colima = status?.providerId === "colima" && status?.vmState === "running";
+  $("#models-card").hidden = !colima;
+  if (!colima) return;
+  try {
+    const list = await call("colima_models", { profile: status.profile }, { quiet: true });
+    $("#models-unavailable").hidden = !list.unavailable;
+    $("#models-unavailable").textContent = list.unavailable ?? "";
+    $("#models-list").hidden = !!list.unavailable;
+    $("#models-list").textContent = list.output.trim() || "No models pulled yet.";
+    for (const id of ["#model-pull", "#model-run"]) $(id).disabled = !!list.unavailable;
+  } catch (e) {
+    $("#models-unavailable").hidden = false;
+    $("#models-unavailable").textContent = String(e);
+  }
+}
+
+$("#models-refresh").onclick = loadModels;
+$("#model-form").onsubmit = async (e) => {
+  e.preventDefault();
+  const model = $("#model-name").value.trim();
+  if (!model) return $("#model-name").focus();
+  const btn = $("#model-pull");
+  btn.disabled = true;
+  $("#activity").open = true;
+  toast(`Pulling ${model}…`);
+  try {
+    await call("colima_model_pull", { profile: status.profile, model, taskId: newTask("model") });
+    toast(`Pulled ${model}`);
+  } finally {
+    btn.disabled = false;
+    loadModels();
+  }
+};
+$("#model-run").onclick = () => {
+  const model = $("#model-name").value.trim();
+  if (!model) return $("#model-name").focus();
+  call("colima_model_run", { profile: status.profile, model });
+};

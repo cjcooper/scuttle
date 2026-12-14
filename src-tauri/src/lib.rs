@@ -16,6 +16,7 @@ mod kube;
 mod login;
 mod menu;
 mod migrate;
+mod models;
 mod power;
 mod process;
 mod registry;
@@ -117,6 +118,9 @@ pub fn run() {
             background::background_get,
             diagnostics::diagnostics_report,
             kube::kube_contexts,
+            models::colima_models,
+            models::colima_model_pull,
+            models::colima_model_run,
             kube::kube_use_context,
             kube::colima_kubernetes_status,
             kube::colima_kubernetes,

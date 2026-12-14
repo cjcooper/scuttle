@@ -138,6 +138,20 @@
         </table>
         <p class="hint">Switching runs <code>kubectl config use-context</code>, which changes the current context for every terminal and tool on this Mac.</p>
       </div>
+      <div class="card" id="models-card" hidden>
+        <div class="row">
+          <h2 class="grow">AI models</h2>
+          <button id="models-refresh" class="ghost" title="Refresh">↻</button>
+        </div>
+        <p class="hint" id="models-unavailable" hidden></p>
+        <pre class="log" id="models-list" hidden></pre>
+        <form class="row" id="model-form" autocomplete="off">
+          <input class="grow mono" id="model-name" placeholder="ai/smollm2" />
+          <button type="submit" id="model-pull" title="colima model pull">Pull</button>
+          <button type="button" class="secondary" id="model-run" title="colima model run: chat in your terminal app">Chat in terminal</button>
+        </form>
+        <p class="hint">Colima's model runner (Docker Model Runner or Ramalama, chosen in the profile's settings) needs a <code>krunkit</code> VM for GPU access.</p>
+      </div>
       <div class="card">
         <h2>Troubleshoot</h2>
         <div class="row">
