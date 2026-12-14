@@ -458,6 +458,47 @@ pub async fn pull_image(
     result
 }
 
+/// `docker image tag SOURCE TARGET`.
+#[tauri::command]
+pub async fn tag_image(state: State<'_, AppState>, source: String, target: String) -> Result<()> {
+    let (source, target) = (source.trim(), target.trim());
+    if target.is_empty() {
+        return Err(crate::error::AppError::msg("Enter a name for the new tag"));
+    }
+    state.docker().await?.tag(source, target).await
+}
+
+/// Push `image`, with the same ECR profile and sign-in handling as a pull.
+#[tauri::command]
+pub async fn push_image(
+    app: AppHandle,
+    image: String,
+    aws_profile: Option<String>,
+    task_id: String,
+) -> Result<()> {
+    let sink = log_sink(&app, &task_id);
+    let image = image.trim().to_string();
+    // `pull = true` makes the credential check run even though the image is local.
+    let result = match docker_for_image(&app, &image, aws_profile.as_deref(), true, &sink).await {
+        Ok(docker) => docker.push(&image, sink.clone()).await,
+        Err(e) => Err(e),
+    };
+    match &result {
+        Ok(()) => sink(&format!("Pushed {image}.")),
+        Err(e) => sink(&format!("Push failed: {e}")),
+    }
+    let profile = shown_profile(&image, aws_profile.as_deref()).map(str::to_string);
+    let mut entry = history::Entry::new(
+        history::Kind::Push,
+        command_line(profile.as_deref(), &["push".to_string(), image.clone()]),
+    )
+    .outcome(&result);
+    entry.image = Some(image);
+    entry.aws_profile = profile;
+    history::record(&app, entry);
+    result
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SettingsView {

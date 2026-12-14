@@ -93,6 +93,8 @@ pub fn run() {
             commands::prune_volumes,
             commands::build_image,
             commands::pull_image,
+            commands::push_image,
+            commands::tag_image,
             commands::get_settings,
             commands::set_preferences,
             commands::sleep_policy_get,

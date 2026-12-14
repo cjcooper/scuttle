@@ -13,7 +13,7 @@ Status: ☐ not started · ◐ in progress · ☑ done · ✗ out of scope
 | ◐ | Volume file browser, export/import/clone | Browse a volume's files; export it to a tarball, import or clone it | **Browse** opens a shell with the volume mounted; no export, import or clone yet | Can be done with a helper container: `docker run --rm -v VOL:/v alpine tar …` |
 | ◐ | **Container logs for every container** | Searchable, filterable log view with timestamps, from the container list | **Logs** on every container row, the Resources container page and compose stacks; windows stay open when the logs end | Still to do: search in the log window, timestamps toggle |
 | ☐ | **Container file browser** | Browse files inside a container; copy in and out (`docker cp`) | — | |
-| ☐ | **Image push and tag** | Push to a registry, add tags | Pull, build, run and delete only | Reuse the ECR/AWS profile handling for push |
+| ☑ | **Image push and tag** | Push to a registry, add tags | **Push…** on each image: tag and/or push, with ECR profile and SSO handling; recorded in History | |
 | ☐ | **Registry sign-in** | `docker login` from the UI; Docker Hub sign-in | ECR via credential helpers and AWS SSO only | |
 | ☐ | **Networks** | Not in the GUI either, as far as I know; worth having in an engine UI | — | List, create, remove, prune; show attached containers |
 

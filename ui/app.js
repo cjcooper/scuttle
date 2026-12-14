@@ -421,9 +421,11 @@ function imageActions(i) {
   const named = i.repository !== "<none>" && i.tag !== "<none>";
   const pull = el("button", { className: "small secondary", disabled: !named, title: named ? `Pull ${ref} again for the latest` : "Untagged image" }, "Pull");
   pull.onclick = async () => { pull.disabled = true; await pullImage(ref); pull.disabled = false; };
+  const push = el("button", { className: "small secondary", title: "Tag this image or push it to a registry" }, "Push…");
+  push.onclick = () => openPush(i);
   const del = el("button", { className: "small danger", title: `docker image rm ${ref}` }, "Delete");
   del.onclick = async () => { del.disabled = true; await deleteImage(i); del.disabled = false; };
-  return [shell, run, pull, del];
+  return [shell, run, pull, push, del];
 }
 
 /**
@@ -515,6 +517,77 @@ $("#prune-unused").onclick = async () => {
   prune("prune_images", { all: true }, "Remove unused images");
 };
 $("#prune-cache").onclick = () => prune("prune_build_cache", {}, "Prune build cache");
+
+// --------------------------------------------------------------- tag/push
+
+const pushDialog = $("#push-dialog");
+let pushTask = null;
+
+function openPush(i) {
+  const tagged = i.repository !== "<none>" && i.tag !== "<none>";
+  const source = tagged ? imageRef(i) : i.id;
+  $("#push-source").value = source;
+  $("#push-target").value = tagged ? source : "";
+  $("#push-log").textContent = "";
+  pushDialog.showModal();
+  updateAws("push", $("#push-target").value.trim());
+  $("#push-target").focus();
+  $("#push-target").select();
+}
+
+/**
+ * Tag the image as the target name, unless it already has it. Returns the
+ * name, or null when there is none or tagging failed (already shown).
+ */
+async function tagForPush() {
+  const source = $("#push-source").value;
+  const target = $("#push-target").value.trim();
+  if (!target) { $("#push-target").focus(); return null; }
+  if (target !== source) {
+    try {
+      await call("tag_image", { source, target });
+    } catch {
+      return null;
+    }
+    $("#push-log").append(`Tagged ${source} as ${target}\n`);
+    logActivity(`Tagged ${source} as ${target}`);
+  }
+  return target;
+}
+
+function pushBusy(busy) {
+  for (const id of ["#push-submit", "#push-tag", "#push-target"]) $(id).disabled = busy;
+  $("#push-submit").textContent = busy ? "Pushing…" : "Push";
+}
+
+$("#push-close").onclick = () => pushDialog.close();
+pushDialog.addEventListener("close", loadImages);
+$("#push-target").addEventListener("input", (e) => debounceAws("push", e.target.value.trim()));
+$("#push-tag").onclick = async () => {
+  const target = await tagForPush();
+  if (target) toast(target === $("#push-source").value ? "The image already has that name" : `Tagged as ${target}`);
+};
+$("#push-form").onsubmit = async (e) => {
+  e.preventDefault();
+  pushBusy(true);
+  try {
+    const image = await tagForPush();
+    if (!image) return;
+    if (!/[/]/.test(image)) {
+      // docker would push to docker.io/library/…, which few people mean.
+      const ok = await confirmAction(`${image} has no registry or namespace, so docker pushes it to Docker Hub (docker.io/library/${image.split(":")[0]}). Push anyway?`, "Push to Docker Hub", "Push");
+      if (!ok) return;
+    }
+    pushTask = newTask("push");
+    const profile = awsProfile("push");
+    await withAwsSignIn(() => invoke("push_image", { image, awsProfile: profile, taskId: pushTask }));
+    toast(`Pushed ${image}`);
+  } catch (err) {
+    toast(String(err), true);
+  } finally {
+    pushBusy(false);
+  }
+};
 
 // ------------------------------------------------------------------- build
 
@@ -656,7 +729,7 @@ function awsProfile(prefix) {
   return $(`#${prefix}-aws`).hidden ? null : $(`#${prefix}-aws-profile`).value || null;
 }
 
-for (const prefix of ["pull", "run"]) {
+for (const prefix of ["pull", "run", "push"]) {
   $(`#${prefix}-aws-sso`).onclick = async () => {
     const profile = awsProfile(prefix);
     if (!profile) return;
@@ -967,7 +1040,7 @@ function ago(ms) {
   return new Date(ms).toLocaleDateString();
 }
 
-const KIND_LABEL = { run: "Run", pull: "Pull", shell: "Image shell", exec: "Container shell", compose: "Compose up" };
+const KIND_LABEL = { run: "Run", pull: "Pull", push: "Push", shell: "Image shell", exec: "Container shell", compose: "Compose up" };
 
 function historyActions(h) {
   const btn = (label, cls, fn, title) => {
@@ -985,7 +1058,18 @@ function historyActions(h) {
   if (h.kind === "compose" && h.container) {
     out.push(btn("Up again", "", () => call("compose_action", { id: h.container, action: "up", taskId: newTask("compose") })));
   }
-  if (h.image) out.push(btn(h.kind === "pull" ? "Pull again" : "Pull", h.kind === "pull" ? "" : "secondary", () => pullImage(h.image, h.awsProfile ?? null)));
+  if (h.kind === "push" && h.image) {
+    out.push(btn("Push again", "", async () => {
+      $("#activity").open = true;
+      try {
+        await withAwsSignIn(() => invoke("push_image", { image: h.image, awsProfile: h.awsProfile ?? null, taskId: newTask("push") }));
+        toast(`Pushed ${h.image}`);
+      } catch (e) {
+        toast(String(e), true);
+      }
+    }, "Output goes to the activity log"));
+  }
+  if (h.image && h.kind !== "push") out.push(btn(h.kind === "pull" ? "Pull again" : "Pull", h.kind === "pull" ? "" : "secondary", () => pullImage(h.image, h.awsProfile ?? null)));
   out.push(btn("Copy", "ghost", async () => { await navigator.clipboard.writeText(h.command); toast("Command copied"); }));
   out.push(btn("×", "ghost", async () => { historyEntries = await call("history_delete", { id: h.id }); renderHistory(); }, "Remove from history"));
   return out;
@@ -1117,8 +1201,8 @@ listen("status", (e) => {
 
 listen("task-log", (e) => {
   const { taskId, line } = e.payload;
-  if (taskId === buildTask) {
-    const log = $("#build-log");
+  if (taskId === buildTask || taskId === pushTask) {
+    const log = $(taskId === buildTask ? "#build-log" : "#push-log");
     const stick = log.scrollTop + log.clientHeight >= log.scrollHeight - 4;
     log.append(line + "\n");
     if (stick) log.scrollTop = log.scrollHeight;

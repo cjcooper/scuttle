@@ -472,6 +472,18 @@ impl Docker {
         process::stream(self.command(&["pull", image])?, sink).await
     }
 
+    pub async fn push(&self, image: &str, sink: LineSink) -> Result<()> {
+        sink(&format!("$ docker push {image}"));
+        process::stream(self.command(&["push", image])?, sink).await
+    }
+
+    /// `docker image tag SOURCE TARGET`: another name for the same image.
+    pub async fn tag(&self, source: &str, target: &str) -> Result<()> {
+        self.run(&["image", "tag", source, target], Duration::from_secs(30))
+            .await
+            .map(|_| ())
+    }
+
     /// Start a detached container; returns the new container id.
     pub async fn run_detached(&self, req: &RunRequest) -> Result<String> {
         let args = run_args(req)?;

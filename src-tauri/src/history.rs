@@ -28,6 +28,8 @@ pub enum Kind {
     Exec,
     /// `docker compose up` of a registered stack (`container` holds its id).
     Compose,
+    /// `docker push`.
+    Push,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

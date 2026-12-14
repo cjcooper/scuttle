@@ -470,6 +470,7 @@
             <option value="">All</option>
             <option value="run">Run</option>
             <option value="pull">Pull</option>
+            <option value="push">Push</option>
             <option value="shell">Image shell</option>
             <option value="exec">Container shell</option>
             <option value="compose">Compose up</option>
@@ -483,6 +484,41 @@
     </section>
 
     <!-- Colima configuration (modal, opened from Runtime) -->
+    <dialog class="modal compact" id="push-dialog">
+      <header class="modal-head">
+        <h1>Tag / Push</h1>
+        <div class="toolbar">
+          <button class="ghost close" id="push-close" title="Close (Esc)">✕</button>
+        </div>
+      </header>
+      <div class="modal-body">
+        <form class="card form" id="push-form">
+          <label>Image
+            <input id="push-source" class="mono" readonly />
+          </label>
+          <label>Name to push <span class="hint">(registry/repository:tag; a new name tags the image first)</span>
+            <input id="push-target" class="mono" required list="image-names" placeholder="123456789012.dkr.ecr.eu-west-1.amazonaws.com/app:1.0" />
+          </label>
+          <div class="row aws-row" id="push-aws" hidden>
+            <label>AWS profile
+              <select id="push-aws-profile"></select>
+            </label>
+            <button type="button" class="secondary small" id="push-aws-sso" title="aws sso login --profile …">Sign in (SSO)</button>
+            <span class="hint" id="push-aws-hint"></span>
+          </div>
+          <div class="row">
+            <span class="grow"></span>
+            <button type="button" class="secondary" id="push-tag" title="docker image tag, without pushing">Tag only</button>
+            <button type="submit" id="push-submit">Push</button>
+          </div>
+        </form>
+        <div class="card">
+          <h2>Output</h2>
+          <pre class="log" id="push-log"></pre>
+        </div>
+      </div>
+    </dialog>
+
     <dialog class="modal" id="colima-dialog">
       <header class="modal-head">
         <h1>Colima</h1>
