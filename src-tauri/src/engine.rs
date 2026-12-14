@@ -73,6 +73,50 @@ pub struct DiskUsage {
     pub reclaimable: String,
 }
 
+/// One row of `docker image history`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all(serialize = "camelCase", deserialize = "PascalCase"))]
+pub struct ImageLayer {
+    #[serde(rename(deserialize = "ID"), default)]
+    pub id: String,
+    #[serde(default)]
+    pub created_by: String,
+    #[serde(default)]
+    pub created_since: String,
+    #[serde(default)]
+    pub size: String,
+    #[serde(default)]
+    pub comment: String,
+    /// `created_by` as a Dockerfile instruction (see [`layer_instruction`]).
+    #[serde(skip_deserializing)]
+    pub instruction: String,
+}
+
+/// Turn a history `CreatedBy` into the Dockerfile line behind it:
+/// `/bin/sh -c #(nop)  CMD ["x"]` → `CMD ["x"]`, `/bin/sh -c apt-get …` →
+/// `RUN apt-get …`, and BuildKit's `RUN |2 A=1 B=2 /bin/sh -c …  # buildkit`
+/// → `RUN …`.
+pub fn layer_instruction(created_by: &str) -> String {
+    let mut s = created_by.trim();
+    s = s.strip_suffix("# buildkit").map(str::trim_end).unwrap_or(s);
+    const NOP: &str = "/bin/sh -c #(nop)";
+    if let Some(i) = s.find(NOP) {
+        return s[i + NOP.len()..].trim().to_string();
+    }
+    let run = s.strip_prefix("RUN ").map(str::trim_start);
+    let body = run.unwrap_or(s);
+    // Build args used by the step: `|N K=V … ` before the shell.
+    let body = match body.strip_prefix('|') {
+        Some(rest) => rest.find("/bin/sh -c ").map(|i| &rest[i..]).unwrap_or(body),
+        None => body,
+    };
+    match body.strip_prefix("/bin/sh -c ") {
+        Some(cmd) => format!("RUN {}", cmd.trim()),
+        None if run.is_some() => format!("RUN {body}"),
+        None => body.to_string(),
+    }
+}
+
 /// A volume, from `docker system df -v` (with size and link count) or, when
 /// that fails, `docker volume ls` (where both are `N/A`).
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -770,6 +814,92 @@ impl Docker {
             .map(|_| ())
     }
 
+    /// An image's layers, newest first, with the instruction behind each.
+    pub async fn image_history(&self, image: &str) -> Result<Vec<ImageLayer>> {
+        let mut layers: Vec<ImageLayer> = self
+            .json_lines(&[
+                "image",
+                "history",
+                "--no-trunc",
+                "--format",
+                "{{json .}}",
+                image,
+            ])
+            .await?;
+        for l in &mut layers {
+            l.instruction = layer_instruction(&l.created_by);
+        }
+        Ok(layers)
+    }
+
+    /// `docker image inspect`, the first (only) object.
+    pub async fn image_inspect(&self, image: &str) -> Result<serde_json::Value> {
+        let out = self
+            .run(&["image", "inspect", image], process::QUICK)
+            .await?;
+        let v: serde_json::Value = serde_json::from_str(&out)?;
+        v.as_array()
+            .and_then(|a| a.first().cloned())
+            .ok_or_else(|| AppError::msg(format!("no such image: {image}")))
+    }
+
+    /// `docker image save -o FILE REF...`: one tarball, loadable with
+    /// `docker load`. A partial file is removed on failure.
+    pub async fn save_images(&self, refs: &[String], file: &Path) -> Result<()> {
+        if refs.is_empty() {
+            return Err(AppError::msg("Choose at least one image to save"));
+        }
+        let path = file.to_string_lossy();
+        let mut args = vec!["image", "save", "-o", path.as_ref()];
+        args.extend(refs.iter().map(String::as_str));
+        let result = self.run(&args, VOLUME_TRANSFER_TIMEOUT).await.map(|_| ());
+        if result.is_err() {
+            let _ = std::fs::remove_file(file);
+        }
+        result
+    }
+
+    /// `docker image load -i FILE`, streaming the "Loaded image" lines.
+    pub async fn load_images(&self, file: &Path, sink: LineSink) -> Result<()> {
+        let path = file.to_string_lossy();
+        sink(&format!("$ docker image load -i {}", shell_quote(&path)));
+        process::stream(self.command(&["image", "load", "-i", path.as_ref()])?, sink).await
+    }
+
+    /// `docker container commit`: a new image from a container's filesystem.
+    /// Returns the new image ID.
+    pub async fn commit(&self, container: &str, image: &str, message: &str) -> Result<String> {
+        let image = image.trim();
+        if image.is_empty() {
+            return Err(AppError::msg("Enter a name for the new image"));
+        }
+        let mut args = vec!["container", "commit"];
+        let message = message.trim();
+        if !message.is_empty() {
+            args.extend(["--message", message]);
+        }
+        args.extend([container, image]);
+        let id = self.run(&args, Duration::from_secs(600)).await?;
+        Ok(id.trim().to_string())
+    }
+
+    /// `docker container export -o FILE`: the container's filesystem as a
+    /// plain tar (no layers or metadata). A partial file is removed on failure.
+    pub async fn export_container(&self, container: &str, file: &Path) -> Result<()> {
+        let path = file.to_string_lossy();
+        let result = self
+            .run(
+                &["container", "export", "-o", path.as_ref(), container],
+                VOLUME_TRANSFER_TIMEOUT,
+            )
+            .await
+            .map(|_| ());
+        if result.is_err() {
+            let _ = std::fs::remove_file(file);
+        }
+        result
+    }
+
     /// Start a detached container; returns the new container id.
     pub async fn run_detached(&self, req: &RunRequest) -> Result<String> {
         let args = run_args(req)?;
@@ -1015,6 +1145,47 @@ mod tests {
     }
 
     #[test]
+    fn layer_instructions() {
+        assert_eq!(
+            layer_instruction(r#"/bin/sh -c #(nop)  CMD ["bash"]"#),
+            r#"CMD ["bash"]"#
+        );
+        assert_eq!(
+            layer_instruction("/bin/sh -c apt-get update"),
+            "RUN apt-get update"
+        );
+        assert_eq!(
+            layer_instruction("RUN /bin/sh -c set -e;     echo hi # buildkit"),
+            "RUN set -e;     echo hi"
+        );
+        assert_eq!(
+            layer_instruction(
+                "RUN |2 user=eg uid=1000 /bin/sh -c update-ca-trust extract # buildkit"
+            ),
+            "RUN update-ca-trust extract"
+        );
+        assert_eq!(
+            layer_instruction("COPY app /opt/app # buildkit"),
+            "COPY app /opt/app"
+        );
+        assert_eq!(layer_instruction("WORKDIR /opt"), "WORKDIR /opt");
+        assert_eq!(
+            layer_instruction("RUN echo exec-form"),
+            "RUN echo exec-form"
+        );
+        assert_eq!(layer_instruction(""), "");
+    }
+
+    #[test]
+    fn parses_image_history() {
+        let line = r#"{"Comment":"buildkit.dockerfile.v0","CreatedAt":"2026-12-12T04:57:41-05:00","CreatedBy":"WORKDIR /app","CreatedSince":"2 days ago","ID":"<missing>","Size":"0B"}"#;
+        let l: ImageLayer = serde_json::from_str(line).unwrap();
+        assert_eq!(l.id, "<missing>");
+        assert_eq!(l.size, "0B");
+        assert_eq!(l.created_since, "2 days ago");
+    }
+
+    #[test]
     fn parses_networks() {
         let json = r#"[
           {"Name":"eg","Id":"abc","Driver":"bridge","Scope":"local","Internal":false,
@@ -1085,7 +1256,15 @@ mod tests {
             println!("profiles: {profiles:#?}");
             let d = Docker::new(p.engine_target("default").await.unwrap());
             println!("server {}", d.server_version().await.unwrap());
-            println!("{} images", d.images().await.unwrap().len());
+            let images = d.images().await.unwrap();
+            println!("{} images", images.len());
+            if let Some(i) = images.first() {
+                for l in d.image_history(&i.id).await.unwrap() {
+                    println!("  layer {:>8}  {:.100}", l.size, l.instruction);
+                }
+                let x = d.image_inspect(&i.id).await.unwrap();
+                println!("  inspect: {} {}", x["Os"], x["Architecture"]);
+            }
             println!("{} containers", d.containers().await.unwrap().len());
             println!("{:?}", d.disk_usage().await.unwrap());
             for n in d.networks().await.unwrap() {

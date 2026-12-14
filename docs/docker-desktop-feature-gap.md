@@ -21,13 +21,13 @@ Status: ☐ not started · ◐ in progress · ☑ done · ✗ out of scope
 
 | Status | Feature | Docker Desktop | Scuttle today | Notes |
 |---|---|---|---|---|
-| ☐ | Image layers and history | Per-layer size and the Dockerfile command behind it | — | `docker image history --no-trunc --format json` |
-| ☐ | Image save/load | Export an image to a tarball, load one | — | `docker save` / `docker load` |
+| ☑ | Image layers and history | Per-layer size and the Dockerfile command behind it | Click an image's name: details (platform, digest, entrypoint, env, labels) and its layers | Metadata-only (0 B) entries are hidden unless asked for |
+| ☑ | Image save/load | Export an image to a tarball, load one | **Save…** in the image details, **Save selected…** and **Load…** on the image list | Saving by name keeps the tags |
 | ☐ | Docker Hub search, remote repos and tags | Search Hub; browse remote tags | — | |
 | ☐ | Vulnerability scanning (Docker Scout) | CVEs, SBOM, base-image advice | — | Could use `docker scout` if installed, or Trivy/Grype |
 | ☐ | Builds history | Past builds with timings, cache use and logs | One build streamed at a time | |
 | ☐ | Builder management | `docker buildx` builders, multi-platform builders, Build Cloud | — | |
-| ☐ | `docker commit` / container export | Turn a container into an image or tarball | — | |
+| ☑ | `docker commit` / container export | Turn a container into an image or tarball | **Commit…** and **Export…** on a container's detail page (Resources) | |
 
 ## Priority 3: platform and app behaviour
 

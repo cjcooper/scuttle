@@ -581,3 +581,13 @@ table.res-table td.num { font-size: 12px; font-variant-numeric: tabular-nums; wh
 table.files td.name { cursor: default; }
 table.files tr.dir td.name, table.files tr.link td.name { cursor: pointer; font-weight: 500; }
 table.files td.name .target { color: var(--muted); font-family: ui-monospace, Menlo, monospace; font-size: 11px; }
+
+/* Image layers */
+table.layers td:first-child { white-space: nowrap; text-align: right; }
+table.layers td:last-child { white-space: nowrap; }
+table.layers .instruction {
+  font-family: ui-monospace, Menlo, monospace; font-size: 12px; white-space: pre-wrap; word-break: break-word;
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; cursor: pointer;
+}
+table.layers .instruction.open { display: block; }
+table.layers tr.empty-layer td { color: var(--muted); }

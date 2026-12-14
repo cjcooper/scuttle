@@ -13,6 +13,7 @@
   <script src="volumes.js" defer></script>
   <script src="networks.js" defer></script>
   <script src="files.js" defer></script>
+  <script src="images.js" defer></script>
   <script src="charts.js" defer></script>
   <script src="resources.js" defer></script>
 </head>
@@ -141,6 +142,8 @@
           <div class="row sticky-bar">
             <input type="search" class="grow" id="images-filter" placeholder="Filter images…" />
             <label class="check"><input type="checkbox" id="force-remove" /> Force</label>
+            <button id="images-save" class="secondary" disabled title="docker image save: the selected images into one .tar">Save selected…</button>
+            <button id="images-load" class="secondary" title="docker image load: images from a .tar made by docker save">Load…</button>
             <button id="images-remove" class="danger" disabled>Remove selected</button>
             <button id="images-refresh" class="ghost" title="Refresh">↻</button>
           </div>
@@ -573,6 +576,54 @@
             <tbody id="files-body"></tbody>
           </table>
         </div>
+      </div>
+    </dialog>
+
+    <dialog class="modal" id="image-dialog">
+      <header class="modal-head">
+        <h1 id="image-title">Image</h1>
+        <div class="toolbar">
+          <button class="secondary small" id="image-save" title="docker image save, to a .tar">Save…</button>
+          <button class="ghost close" id="image-close" title="Close (Esc)">✕</button>
+        </div>
+      </header>
+      <div class="modal-body">
+        <div class="card"><dl class="res-details" id="image-info"></dl></div>
+        <div class="card">
+          <div class="row">
+            <h2 class="grow">Layers</h2>
+            <label class="check"><input type="checkbox" id="image-empty-layers" /> Show empty layers</label>
+          </div>
+          <table class="layers">
+            <thead><tr><th>Size</th><th>Instruction</th><th>Created</th></tr></thead>
+            <tbody id="image-layers"></tbody>
+          </table>
+          <p class="hint" id="image-layers-foot"></p>
+        </div>
+      </div>
+    </dialog>
+
+    <dialog class="modal compact" id="commit-dialog">
+      <header class="modal-head">
+        <h1>Commit container</h1>
+        <div class="toolbar">
+          <button class="ghost close" id="commit-close" title="Close (Esc)">✕</button>
+        </div>
+      </header>
+      <div class="modal-body">
+        <form class="card form" id="commit-form">
+          <p class="hint">Saves the container's current filesystem as a new image (<code>docker container commit</code>). Volumes are not included.</p>
+          <label>Image name
+            <input id="commit-image" class="mono" required placeholder="myapp:snapshot" />
+          </label>
+          <label>Message <span class="hint">(optional)</span>
+            <input id="commit-message" />
+          </label>
+          <div class="row">
+            <span class="grow"></span>
+            <button type="submit" id="commit-submit">Commit</button>
+          </div>
+        </form>
       </div>
     </dialog>
 

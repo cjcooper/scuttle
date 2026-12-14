@@ -8,8 +8,8 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use crate::aws::{self, EcrRegistry};
 use crate::colima_config;
 use crate::engine::{
-    self, BuildRequest, ContainerAction, ContainerInfo, DiskUsage, ImageInfo, NetworkInfo,
-    NetworkRequest, RunRequest, VolumeInfo,
+    self, BuildRequest, ContainerAction, ContainerInfo, DiskUsage, ImageInfo, ImageLayer,
+    NetworkInfo, NetworkRequest, RunRequest, VolumeInfo,
 };
 use crate::error::Result;
 use crate::history;
@@ -563,6 +563,73 @@ pub async fn push_image(
     entry.aws_profile = profile;
     history::record(&app, entry);
     result
+}
+
+/// What the image details dialog shows.
+#[derive(Serialize)]
+pub struct ImageDetails {
+    inspect: serde_json::Value,
+    layers: Vec<ImageLayer>,
+}
+
+#[tauri::command]
+pub async fn image_details(state: State<'_, AppState>, image: String) -> Result<ImageDetails> {
+    let docker = state.docker().await?;
+    let (inspect, layers) =
+        tokio::join!(docker.image_inspect(&image), docker.image_history(&image));
+    Ok(ImageDetails {
+        inspect: inspect?,
+        layers: layers?,
+    })
+}
+
+/// `docker image save` of one or more images into a single tarball.
+#[tauri::command]
+pub async fn save_images(
+    state: State<'_, AppState>,
+    refs: Vec<String>,
+    file: String,
+) -> Result<()> {
+    state
+        .docker()
+        .await?
+        .save_images(&refs, std::path::Path::new(&file))
+        .await
+}
+
+/// `docker image load`, with its output in the activity log.
+#[tauri::command]
+pub async fn load_images(app: AppHandle, file: String, task_id: String) -> Result<()> {
+    let docker = app.state::<AppState>().docker().await?;
+    let sink = log_sink(&app, &task_id);
+    let result = docker
+        .load_images(std::path::Path::new(&file), sink.clone())
+        .await;
+    if let Err(e) = &result {
+        sink(&format!("Load failed: {e}"));
+    }
+    result
+}
+
+/// `docker container commit`; returns the new image ID.
+#[tauri::command]
+pub async fn commit_container(
+    state: State<'_, AppState>,
+    id: String,
+    image: String,
+    message: String,
+) -> Result<String> {
+    state.docker().await?.commit(&id, &image, &message).await
+}
+
+/// `docker container export` to a tar file.
+#[tauri::command]
+pub async fn export_container(state: State<'_, AppState>, id: String, file: String) -> Result<()> {
+    state
+        .docker()
+        .await?
+        .export_container(&id, std::path::Path::new(&file))
+        .await
 }
 
 #[derive(Serialize)]

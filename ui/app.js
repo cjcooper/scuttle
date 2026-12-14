@@ -394,7 +394,7 @@ function renderImages() {
           const cb = el("input", { type: "checkbox", checked: selectedImages.has(i.id) });
           const tr = el("tr", { className: selectedImages.has(i.id) ? "selected" : "" },
             el("td", {}, cb),
-            el("td", {}, i.repository),
+            el("td", {}, imageLink(i)),
             el("td", {}, i.tag),
             el("td", { className: "mono" }, i.id.replace(/^sha256:/, "").slice(0, 12)),
             el("td", {}, i.size),
@@ -482,6 +482,7 @@ async function imageShell(ref) {
 function updateImageButtons() {
   $("#images-remove").disabled = selectedImages.size === 0;
   $("#images-remove").textContent = selectedImages.size ? `Remove selected (${selectedImages.size})` : "Remove selected";
+  $("#images-save").disabled = selectedImages.size === 0;
 }
 
 $("#images-filter").oninput = renderImages;
