@@ -12,6 +12,7 @@
   <script src="compose.js" defer></script>
   <script src="volumes.js" defer></script>
   <script src="networks.js" defer></script>
+  <script src="files.js" defer></script>
   <script src="charts.js" defer></script>
   <script src="resources.js" defer></script>
 </head>
@@ -548,6 +549,32 @@
     </section>
 
     <!-- Colima configuration (modal, opened from Runtime) -->
+    <dialog class="modal" id="files-dialog">
+      <header class="modal-head">
+        <h1 id="files-title">Files</h1>
+        <div class="toolbar">
+          <button class="ghost close" id="files-close" title="Close (Esc)">✕</button>
+        </div>
+      </header>
+      <div class="modal-body">
+        <div class="card">
+          <form class="row sticky-bar" id="files-path-form">
+            <button type="button" class="ghost" id="files-up" title="Parent folder">↑</button>
+            <input class="grow mono" id="files-path" spellcheck="false" />
+            <button type="submit" class="secondary">Go</button>
+            <button type="button" class="ghost" id="files-refresh" title="Refresh">↻</button>
+            <button type="button" id="files-upload" title="docker cp: copy files from your Mac into this folder">Upload…</button>
+            <button type="button" class="secondary" id="files-download-here" title="docker cp: copy this whole folder to your Mac">Download folder…</button>
+          </form>
+          <p class="hint" id="files-note" hidden></p>
+          <table class="files">
+            <thead><tr><th>Name</th><th>Size</th><th>Modified</th><th>Mode</th><th>Owner</th><th></th></tr></thead>
+            <tbody id="files-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </dialog>
+
     <dialog class="modal compact" id="push-dialog">
       <header class="modal-head">
         <h1>Tag / Push</h1>

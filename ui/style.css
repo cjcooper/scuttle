@@ -576,3 +576,8 @@ table.res-table td.num { font-size: 12px; font-variant-numeric: tabular-nums; wh
 .chip { display: inline-flex; align-items: center; gap: 4px; margin: 1px 4px 1px 0; padding: 1px 4px 1px 8px; border-radius: 10px; font-size: 11px; background: var(--border); white-space: nowrap; }
 .chip .ip { color: var(--muted); font-family: ui-monospace, Menlo, monospace; }
 .chip button { padding: 0 4px; font-size: 11px; line-height: 1.2; }
+
+/* ---- container files ---- */
+table.files td.name { cursor: default; }
+table.files tr.dir td.name, table.files tr.link td.name { cursor: pointer; font-weight: 500; }
+table.files td.name .target { color: var(--muted); font-family: ui-monospace, Menlo, monospace; font-size: 11px; }

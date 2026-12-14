@@ -7,6 +7,7 @@ mod commands;
 mod compose;
 mod engine;
 mod error;
+mod files;
 mod history;
 mod login;
 mod menu;
@@ -102,6 +103,9 @@ pub fn run() {
             commands::push_image,
             commands::tag_image,
             registry::registry_list,
+            files::container_files,
+            files::container_download,
+            files::container_upload,
             registry::registry_login,
             registry::registry_logout,
             commands::get_settings,
