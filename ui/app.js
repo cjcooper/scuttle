@@ -713,6 +713,8 @@ async function loadContainers() {
       };
       const stats = el("button", { className: "small ghost", title: "CPU, memory, network and disk graphs" }, "Stats");
       stats.onclick = () => resGo({ kind: "container", id: c.id });
+      const logs = el("button", { className: "small ghost", title: "docker logs --follow, in a terminal window" }, "Logs");
+      logs.onclick = () => call("container_logs", { id: c.id, name: c.names });
       return el("tr", {},
         el("td", {}, c.names),
         el("td", { className: "mono" }, c.image),
@@ -720,7 +722,7 @@ async function loadContainers() {
         el("td", {}, c.status),
         el("td", { className: "mono" }, c.ports),
         el("td", { className: "actions" },
-          ...(running ? [shell, stats, btn("Stop", "stop"), btn("Restart", "restart")] : [btn("Start", "start")]),
+          ...(running ? [shell, stats, logs, btn("Stop", "stop"), btn("Restart", "restart")] : [logs, btn("Start", "start")]),
           btn("Remove", "remove", "danger")));
     })
   );

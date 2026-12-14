@@ -50,7 +50,7 @@ Scuttle was previously called **Container Desktop**. On first start it copies se
   - **Run again**, **Edit** (opens it in the Run form), **Open shell**, **Pull**, **Copy** and remove.
   - Up to 500 entries, saved in `history.json` next to `settings.json`.
 - **Pull without running**: **Pull image** in the Run form, **Pull** on each tagged image (to refresh it), and **Pull** on history entries. These pulls use the same AWS profile and sign-in handling as the Images ▸ Local Pull box.
-- **Containers ▸ Containers**: list and filter; **Shell** (`docker exec -it`), start, stop, restart and remove
+- **Containers ▸ Containers**: list and filter; **Shell** (`docker exec -it`), **Logs** (`docker logs --follow` in a terminal window, for stopped containers too), start, stop, restart and remove. Log windows stay open when the logs end.
 - **Containers ▸ Run**: a full `docker run` form, or paste any `docker run …` command to fill it. Shows a live preview of the command, with copy. Runs interactively in a terminal window or detached, and can **save presets** that also appear in the menu bar.
 - **Colima settings** (Runtime ▸ **Configure…**, or **Configure** on a profile row, when the provider is Colima): a dialog to edit any profile's `colima.yaml`. You can edit it with a form, or directly in the **YAML** tab. **Save & Restart** applies the changes.
   - **Resources**: CPU and memory sliders capped at your Mac's limits; disk, which can only grow; root disk.

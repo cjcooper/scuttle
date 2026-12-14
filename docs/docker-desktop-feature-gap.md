@@ -11,7 +11,7 @@ Status: ☐ not started · ◐ in progress · ☑ done · ✗ out of scope
 |---|---|---|---|---|
 | ☑ | **Volumes view** | List, inspect, delete and prune volumes; see size and which containers use them | Only `-v` in the Run form; volumes are wiped only by `colima delete --data` | Listing from `docker system df -v` (sizes and link counts); users from `docker container ls --format {{.Mounts}}` |
 | ◐ | Volume file browser, export/import/clone | Browse a volume's files; export it to a tarball, import or clone it | **Browse** opens a shell with the volume mounted; no export, import or clone yet | Can be done with a helper container: `docker run --rm -v VOL:/v alpine tar …` |
-| ☐ | **Container logs for every container** | Searchable, filterable log view with timestamps, from the container list | Logs on the Resources container page and on compose stacks | Add **Logs** to the Containers list; search, timestamps and follow toggle |
+| ◐ | **Container logs for every container** | Searchable, filterable log view with timestamps, from the container list | **Logs** on every container row, the Resources container page and compose stacks; windows stay open when the logs end | Still to do: search in the log window, timestamps toggle |
 | ☐ | **Container file browser** | Browse files inside a container; copy in and out (`docker cp`) | — | |
 | ☐ | **Image push and tag** | Push to a registry, add tags | Pull, build, run and delete only | Reuse the ECR/AWS profile handling for push |
 | ☐ | **Registry sign-in** | `docker login` from the UI; Docker Hub sign-in | ECR via credential helpers and AWS SSO only | |

@@ -340,6 +340,9 @@ pub async fn start(
         }
     };
     let (args, cleanup) = docker_args(&target, &options)?;
+    // Log windows (the only plain commands) stay open when the command ends,
+    // e.g. the logs of a stopped container, so the output can be read.
+    let keep_open = matches!(target, ShellTarget::Command { .. });
     let preview = std::iter::once("docker".to_string())
         .chain(args.iter().map(|a| engine::shell_quote(a)))
         .collect::<Vec<_>>()
@@ -449,9 +452,11 @@ pub async fn start(
         let code = child.wait().ok().map(|s| s.exit_code());
         // Quick or docker-level failures keep the window open so the error
         // stays readable; anything else is the user leaving the shell.
-        let clean = matches!(code, Some(c) if !is_docker_failure(c))
+        let clean = !keep_open
+            && matches!(code, Some(c) if !is_docker_failure(c))
             && started.elapsed() > Duration::from_secs(2);
         let message = match code {
+            Some(0) if keep_open => "Command finished.".to_string(),
             Some(0) => "Shell exited.".to_string(),
             Some(c) => format!("Process exited with status {c}."),
             None => "Shell ended.".to_string(),
