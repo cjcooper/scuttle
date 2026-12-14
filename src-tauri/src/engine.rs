@@ -293,6 +293,97 @@ pub struct BuildRequest {
     pub no_cache: bool,
     #[serde(default)]
     pub pull: bool,
+    /// A `docker buildx` builder; none (or `default`) builds on the engine.
+    #[serde(default)]
+    pub builder: Option<String>,
+    /// Push the result instead of loading it into the engine's image store.
+    #[serde(default)]
+    pub push: bool,
+}
+
+/// A record from `docker buildx history ls`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all(serialize = "camelCase"))]
+pub struct BuildRecord {
+    /// `builder/node/id`, as buildx reports it.
+    #[serde(rename(deserialize = "ref"), default)]
+    pub reference: String,
+    /// The record ID (the last part of `reference`), which the history
+    /// commands accept against the current builder.
+    #[serde(skip_deserializing)]
+    pub id: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub status: String,
+    #[serde(default)]
+    pub created_at: Option<String>,
+    #[serde(default)]
+    pub completed_at: Option<String>,
+    #[serde(default)]
+    pub total_steps: u32,
+    #[serde(default)]
+    pub completed_steps: u32,
+    #[serde(default)]
+    pub cached_steps: u32,
+}
+
+/// A builder from `docker buildx ls`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all(serialize = "camelCase", deserialize = "PascalCase"))]
+pub struct Builder {
+    pub name: String,
+    #[serde(default)]
+    pub driver: String,
+    #[serde(default)]
+    pub current: bool,
+    #[serde(rename(deserialize = "Err"), default)]
+    pub error: Option<String>,
+    #[serde(default)]
+    pub nodes: Vec<BuilderNode>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all(serialize = "camelCase", deserialize = "PascalCase"))]
+pub struct BuilderNode {
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub endpoint: String,
+    #[serde(default)]
+    pub status: String,
+    #[serde(default)]
+    pub platforms: Vec<String>,
+    #[serde(default)]
+    pub version: String,
+    #[serde(rename(deserialize = "Err"), default)]
+    pub error: Option<String>,
+}
+
+/// Parse `buildx history ls --format json` (one record per line).
+pub fn parse_build_records(out: &str) -> Result<Vec<BuildRecord>> {
+    out.lines()
+        .map(str::trim)
+        .filter(|l| l.starts_with('{'))
+        .map(|l| {
+            let mut r: BuildRecord = serde_json::from_str(l)?;
+            r.id = r
+                .reference
+                .rsplit('/')
+                .next()
+                .unwrap_or_default()
+                .to_string();
+            Ok(r)
+        })
+        .collect()
+}
+
+/// Builder names buildx accepts for `create --name`.
+fn valid_builder_name(name: &str) -> bool {
+    !name.is_empty()
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
 }
 
 #[derive(Debug, Clone, Copy, Deserialize)]
@@ -761,7 +852,21 @@ impl Docker {
     }
 
     pub async fn build(&self, req: &BuildRequest, sink: LineSink) -> Result<()> {
-        let mut args: Vec<String> = vec!["build".into(), "--progress=plain".into()];
+        let builder = non_empty(&req.builder).filter(|b| *b != "default");
+        let mut args: Vec<String> = if builder.is_some() || req.push {
+            vec!["buildx".into(), "build".into(), "--progress=plain".into()]
+        } else {
+            vec!["build".into(), "--progress=plain".into()]
+        };
+        if let Some(b) = builder {
+            args.extend(["--builder".into(), b.into()]);
+        }
+        if req.push {
+            args.push("--push".into());
+        } else if builder.is_some() {
+            // Other drivers keep the result in the builder's cache unless asked.
+            args.push("--load".into());
+        }
         if let Some(f) = non_empty(&req.dockerfile) {
             args.extend(["--file".into(), f.into()]);
         }
@@ -810,6 +915,73 @@ impl Docker {
     /// `docker image tag SOURCE TARGET`: another name for the same image.
     pub async fn tag(&self, source: &str, target: &str) -> Result<()> {
         self.run(&["image", "tag", source, target], Duration::from_secs(30))
+            .await
+            .map(|_| ())
+    }
+
+    /// Recent builds on the engine's builder, newest first.
+    pub async fn build_history(&self) -> Result<Vec<BuildRecord>> {
+        let out = self
+            .run(
+                &["buildx", "history", "ls", "--no-trunc", "--format", "json"],
+                process::QUICK,
+            )
+            .await?;
+        parse_build_records(&out)
+    }
+
+    /// `docker buildx history rm ID...`, or every record with `all`.
+    pub async fn remove_build_records(&self, ids: &[String], all: bool) -> Result<()> {
+        let mut args = vec!["buildx", "history", "rm"];
+        if all {
+            args.push("--all");
+        } else if ids.is_empty() {
+            return Ok(());
+        } else {
+            args.extend(ids.iter().map(String::as_str));
+        }
+        self.run(&args, process::QUICK).await.map(|_| ())
+    }
+
+    /// Every builder buildx knows. Builders for other contexts may report
+    /// errors when their engine is stopped; that is shown, not raised.
+    pub async fn builders(&self) -> Result<Vec<Builder>> {
+        self.json_lines(&["buildx", "ls", "--timeout", "5s", "--format", "json"])
+            .await
+    }
+
+    /// `docker buildx create`: a builder on this engine, e.g. a
+    /// `docker-container` one for multi-platform builds and cache export.
+    pub async fn create_builder(
+        &self,
+        name: &str,
+        driver: &str,
+        platforms: &str,
+        sink: LineSink,
+    ) -> Result<()> {
+        let name = name.trim();
+        if !valid_builder_name(name) {
+            return Err(AppError::msg(
+                "Builder names use letters, digits, '-', '_' and '.'",
+            ));
+        }
+        let driver = match driver.trim() {
+            "" => "docker-container",
+            d => d,
+        };
+        let mut args = vec!["buildx", "create", "--name", name, "--driver", driver];
+        let platforms = platforms.trim();
+        if !platforms.is_empty() {
+            args.extend(["--platform", platforms]);
+        }
+        // Start it now, so problems show here rather than on the first build.
+        args.push("--bootstrap");
+        sink(&format!("$ docker {}", args.join(" ")));
+        process::stream(self.command(&args)?, sink).await
+    }
+
+    pub async fn remove_builder(&self, name: &str) -> Result<()> {
+        self.run(&["buildx", "rm", name], Duration::from_secs(120))
             .await
             .map(|_| ())
     }
@@ -1177,6 +1349,31 @@ mod tests {
     }
 
     #[test]
+    fn parses_build_records_and_builders() {
+        let out = r#"{"cached_steps":2,"completed_at":"2026-12-12T09:57:40.66Z","completed_steps":9,"created_at":"2026-12-12T09:57:16.81Z","name":"node.dockerfile (ops_base)","ref":"default/default/hpgu3267dubmqxi3x4pmbpun4","status":"Completed","total_steps":9}
+{"name":"running","ref":"default/default/abc","status":"Running"}
+"#;
+        let r = parse_build_records(out).unwrap();
+        assert_eq!(r.len(), 2);
+        assert_eq!(r[0].id, "hpgu3267dubmqxi3x4pmbpun4");
+        assert_eq!(r[0].cached_steps, 2);
+        assert_eq!(r[1].completed_at, None);
+        assert_eq!(r[1].total_steps, 0);
+
+        let line = r#"{"Current":false,"Driver":"","Dynamic":false,"Err":"failed to connect","LastActivity":"0001-01-01T00:00:00Z","Name":"orbstack","Nodes":[{"Endpoint":"","Name":""}]}"#;
+        let b: Builder = serde_json::from_str(line).unwrap();
+        assert_eq!(b.error.as_deref(), Some("failed to connect"));
+        let line = r#"{"Current":true,"Driver":"docker","Name":"colima","Nodes":[{"Endpoint":"colima","Name":"colima","Platforms":["linux/arm64","linux/amd64"],"Status":"running","Version":"v0.30.0"}]}"#;
+        let b: Builder = serde_json::from_str(line).unwrap();
+        assert!(b.current && b.error.is_none());
+        assert_eq!(b.nodes[0].platforms.len(), 2);
+
+        assert!(valid_builder_name("multi-arch_1.0"));
+        assert!(!valid_builder_name("bad name"));
+        assert!(!valid_builder_name(""));
+    }
+
+    #[test]
     fn parses_image_history() {
         let line = r#"{"Comment":"buildkit.dockerfile.v0","CreatedAt":"2026-12-12T04:57:41-05:00","CreatedBy":"WORKDIR /app","CreatedSince":"2 days ago","ID":"<missing>","Size":"0B"}"#;
         let l: ImageLayer = serde_json::from_str(line).unwrap();
@@ -1264,6 +1461,26 @@ mod tests {
                 }
                 let x = d.image_inspect(&i.id).await.unwrap();
                 println!("  inspect: {} {}", x["Os"], x["Architecture"]);
+            }
+            for b in d.build_history().await.unwrap().iter().take(3) {
+                println!(
+                    "build {} {} {} {}/{}",
+                    b.id, b.status, b.name, b.completed_steps, b.total_steps
+                );
+            }
+            for b in d.builders().await.unwrap() {
+                let p = b
+                    .nodes
+                    .first()
+                    .map(|n| n.platforms.join(","))
+                    .unwrap_or_default();
+                println!(
+                    "builder {} {} current={} err={:?} {p}",
+                    b.name,
+                    b.driver,
+                    b.current,
+                    b.error.as_deref().map(|e| &e[..e.len().min(40)])
+                );
             }
             println!("{} containers", d.containers().await.unwrap().len());
             println!("{:?}", d.disk_usage().await.unwrap());

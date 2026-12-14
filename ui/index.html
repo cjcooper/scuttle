@@ -14,6 +14,7 @@
   <script src="networks.js" defer></script>
   <script src="files.js" defer></script>
   <script src="images.js" defer></script>
+  <script src="builds.js" defer></script>
   <script src="charts.js" defer></script>
   <script src="resources.js" defer></script>
 </head>
@@ -108,6 +109,7 @@
         <div class="tabs" data-group="images">
           <button class="tab active" data-tab="images-local">Local</button>
           <button class="tab" data-tab="images-build">Build</button>
+          <button class="tab" data-tab="images-builds">Builds</button>
           <button class="tab" data-tab="images-registries">Registries</button>
         </div>
       </header>
@@ -151,6 +153,41 @@
             <thead><tr><th><input type="checkbox" id="images-all" /></th><th>Repository</th><th>Tag</th><th>ID</th><th>Size</th><th>Created</th><th>In use</th><th></th></tr></thead>
             <tbody id="images-body"></tbody>
           </table>
+        </div>
+      </div>
+
+      <div class="subview" id="images-builds">
+        <div class="card">
+          <div class="row sticky-bar">
+            <h2>Build history</h2>
+            <input type="search" class="grow" id="builds-filter" placeholder="Filter builds…" />
+            <button id="builds-clear" class="danger" title="docker buildx history rm --all">Clear history</button>
+            <button id="builds-refresh" class="ghost" title="Refresh">↻</button>
+          </div>
+          <table>
+            <thead><tr><th>Build</th><th>Status</th><th>Steps</th><th>Duration</th><th>Started</th><th></th></tr></thead>
+            <tbody id="builds-body"></tbody>
+          </table>
+          <p class="hint">From <code>docker buildx history</code> on this engine's builder. Builds on other builders keep their own history.</p>
+        </div>
+        <div class="card">
+          <div class="row sticky-bar">
+            <h2 class="grow">Builders</h2>
+            <button id="builders-refresh" class="ghost" title="Refresh">↻</button>
+          </div>
+          <table>
+            <thead><tr><th>Name</th><th>Driver</th><th>Status</th><th>Platforms</th><th></th></tr></thead>
+            <tbody id="builders-body"></tbody>
+          </table>
+          <form id="builder-form" class="row" autocomplete="off">
+            <input id="builder-name" class="mono" placeholder="New builder name" required />
+            <select id="builder-driver" title="Driver">
+              <option value="docker-container">docker-container</option>
+            </select>
+            <input id="builder-platforms" class="grow mono" placeholder="Platforms (blank for the engine's)" list="platforms" />
+            <button type="submit" id="builder-create" title="docker buildx create --bootstrap">Create</button>
+          </form>
+          <p class="hint">A <code>docker-container</code> builder runs BuildKit in a container on this engine; it can build several platforms at once and export cache. Pick it under <b>Build ▸ Builder</b>.</p>
         </div>
       </div>
 
@@ -217,6 +254,10 @@
           <div class="row">
             <label class="check"><input type="checkbox" id="build-nocache" /> No cache</label>
             <label class="check"><input type="checkbox" id="build-pull" /> Always pull base images</label>
+            <label>Builder
+              <select id="build-builder"><option value="">This engine</option></select>
+            </label>
+            <label class="check" title="docker buildx build --push: send the result to the registry in its tag instead of loading it here"><input type="checkbox" id="build-push" /> Push instead of load</label>
             <span class="grow"></span>
             <button type="submit" id="build-submit">Build</button>
           </div>

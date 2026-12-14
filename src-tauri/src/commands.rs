@@ -8,8 +8,8 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use crate::aws::{self, EcrRegistry};
 use crate::colima_config;
 use crate::engine::{
-    self, BuildRequest, ContainerAction, ContainerInfo, DiskUsage, ImageInfo, ImageLayer,
-    NetworkInfo, NetworkRequest, RunRequest, VolumeInfo,
+    self, BuildRecord, BuildRequest, Builder, ContainerAction, ContainerInfo, DiskUsage, ImageInfo,
+    ImageLayer, NetworkInfo, NetworkRequest, RunRequest, VolumeInfo,
 };
 use crate::error::Result;
 use crate::history;
@@ -563,6 +563,62 @@ pub async fn push_image(
     entry.aws_profile = profile;
     history::record(&app, entry);
     result
+}
+
+#[tauri::command]
+pub async fn list_builds(state: State<'_, AppState>) -> Result<Vec<BuildRecord>> {
+    state.docker().await?.build_history().await
+}
+
+#[tauri::command]
+pub async fn remove_builds(state: State<'_, AppState>, ids: Vec<String>, all: bool) -> Result<()> {
+    state.docker().await?.remove_build_records(&ids, all).await
+}
+
+/// A build record's logs (`logs`) or summary (`inspect`), in a window.
+#[tauri::command]
+pub fn open_build_record(app: AppHandle, id: String, name: String, view: String) -> Result<()> {
+    let view = match view.as_str() {
+        "logs" | "inspect" => view,
+        _ => return Err(crate::error::AppError::msg("unknown build record view")),
+    };
+    let label = if name.trim().is_empty() { &id } else { &name };
+    let target = ShellTarget::Command {
+        title: format!("{label} ({view})"),
+        args: ["buildx", "history", &view, &id].map(String::from).to_vec(),
+        cwd: None,
+        env: Vec::new(),
+    };
+    shell::open(&app, target, None)
+}
+
+#[tauri::command]
+pub async fn list_builders(state: State<'_, AppState>) -> Result<Vec<Builder>> {
+    state.docker().await?.builders().await
+}
+
+#[tauri::command]
+pub async fn create_builder(
+    app: AppHandle,
+    name: String,
+    driver: String,
+    platforms: String,
+    task_id: String,
+) -> Result<()> {
+    let docker = app.state::<AppState>().docker().await?;
+    let sink = log_sink(&app, &task_id);
+    let result = docker
+        .create_builder(&name, &driver, &platforms, sink.clone())
+        .await;
+    if let Err(e) = &result {
+        sink(&format!("Creating the builder failed: {e}"));
+    }
+    result
+}
+
+#[tauri::command]
+pub async fn remove_builder(state: State<'_, AppState>, name: String) -> Result<()> {
+    state.docker().await?.remove_builder(&name).await
 }
 
 /// What the image details dialog shows.

@@ -25,8 +25,8 @@ Status: ☐ not started · ◐ in progress · ☑ done · ✗ out of scope
 | ☑ | Image save/load | Export an image to a tarball, load one | **Save…** in the image details, **Save selected…** and **Load…** on the image list | Saving by name keeps the tags |
 | ☐ | Docker Hub search, remote repos and tags | Search Hub; browse remote tags | — | |
 | ☐ | Vulnerability scanning (Docker Scout) | CVEs, SBOM, base-image advice | — | Could use `docker scout` if installed, or Trivy/Grype |
-| ☐ | Builds history | Past builds with timings, cache use and logs | One build streamed at a time | |
-| ☐ | Builder management | `docker buildx` builders, multi-platform builders, Build Cloud | — | |
+| ☑ | Builds history | Past builds with timings, cache use and logs | **Images ▸ Builds**: status, steps, cache use, duration; logs and details in a window; delete or clear | Needs buildx 0.23 or later (`docker buildx history`); shows the engine builder's records |
+| ◐ | Builder management | `docker buildx` builders, multi-platform builders, Build Cloud | **Images ▸ Builds**: list, create a `docker-container` builder, remove; pick one in **Build** | No Build Cloud; no `buildx use` (the Build form picks per build instead) |
 | ☑ | `docker commit` / container export | Turn a container into an image or tarball | **Commit…** and **Export…** on a container's detail page (Resources) | |
 
 ## Priority 3: platform and app behaviour

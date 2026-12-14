@@ -187,6 +187,8 @@ function showTab(id) {
   view.querySelectorAll(".subview").forEach((v) => v.classList.toggle("active", v === target));
   if (id === "containers-run") updatePreview();
   if (id === "images-registries") loadRegistries();
+  if (id === "images-builds") loadBuilds();
+  if (id === "images-build") refreshBuilderChoices();
   if (id === "containers-networks") loadNetworks();
 }
 
@@ -695,6 +697,8 @@ $("#build-form").onsubmit = async (e) => {
     buildArgs: $("#build-args").value.split("\n").map((s) => s.trim()).filter(Boolean),
     noCache: $("#build-nocache").checked,
     pull: $("#build-pull").checked,
+    builder: $("#build-builder").value || null,
+    push: $("#build-push").checked,
   };
   $("#build-log").textContent = "";
   buildTask = newTask("build");

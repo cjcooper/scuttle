@@ -591,3 +591,6 @@ table.layers .instruction {
 }
 table.layers .instruction.open { display: block; }
 table.layers tr.empty-layer td { color: var(--muted); }
+.badge.completed { background: color-mix(in srgb, var(--ok) 25%, transparent); }
+.badge.error, .badge.failed { background: color-mix(in srgb, var(--danger) 20%, transparent); }
+.badge.canceled, .badge.inactive { background: color-mix(in srgb, var(--muted) 20%, transparent); }
