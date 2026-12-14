@@ -16,6 +16,7 @@
   <script src="images.js" defer></script>
   <script src="builds.js" defer></script>
   <script src="hub.js" defer></script>
+  <script src="kube.js" defer></script>
   <script src="charts.js" defer></script>
   <script src="resources.js" defer></script>
 </head>
@@ -118,6 +119,24 @@
           <button class="secondary small" id="notify-test" title="Send a sample notification; macOS asks for permission the first time">Test</button>
         </div>
         <p class="hint">Shell windows and <code>--rm</code> containers never notify.</p>
+      </div>
+      <div class="card">
+        <div class="row">
+          <h2 class="grow">Kubernetes</h2>
+          <button id="kube-refresh" class="ghost" title="Refresh">↻</button>
+        </div>
+        <div class="row" id="kube-colima" hidden>
+          <span class="grow">Colima's k3s cluster: <b id="kube-colima-state">…</b></span>
+          <button class="small" id="kube-start" title="colima kubernetes start">Start</button>
+          <button class="small secondary" id="kube-stop" title="colima kubernetes stop">Stop</button>
+          <button class="small secondary" id="kube-reset" title="colima kubernetes reset: a fresh, empty cluster">Reset</button>
+          <button class="small danger" id="kube-delete" title="colima kubernetes delete">Delete</button>
+        </div>
+        <table>
+          <thead><tr><th>kubectl context</th><th>Cluster</th><th>Namespace</th><th></th></tr></thead>
+          <tbody id="kube-contexts"></tbody>
+        </table>
+        <p class="hint">Switching runs <code>kubectl config use-context</code>, which changes the current context for every terminal and tool on this Mac.</p>
       </div>
       <div class="card">
         <h2>Troubleshoot</h2>

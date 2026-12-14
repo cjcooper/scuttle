@@ -12,6 +12,7 @@ mod error;
 mod files;
 mod history;
 mod hub;
+mod kube;
 mod login;
 mod menu;
 mod migrate;
@@ -115,6 +116,10 @@ pub fn run() {
             commands::debug_shell,
             background::background_get,
             diagnostics::diagnostics_report,
+            kube::kube_contexts,
+            kube::kube_use_context,
+            kube::colima_kubernetes_status,
+            kube::colima_kubernetes,
             diagnostics::diagnostics_save,
             background::background_set,
             background::background_test_notification,

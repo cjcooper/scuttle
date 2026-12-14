@@ -168,7 +168,7 @@ function showView(name) {
     renderPresets();
     if ($("#containers-networks").classList.contains("active")) loadNetworks();
   }
-  if (name === "runtime") loadProfiles();
+  if (name === "runtime") { loadProfiles(); loadKube(); }
   if (name === "history") loadHistory();
   if (name === "compose") loadStacks();
   resourcesShown(name === "resources");
