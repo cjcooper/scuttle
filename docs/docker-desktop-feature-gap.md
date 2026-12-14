@@ -38,7 +38,7 @@ Status: ☐ not started · ◐ in progress · ☑ done · ✗ out of scope
 | ☑ | Resource Saver (idle shutdown) | Stops the VM after N idle minutes | **Runtime ▸ When idle**: stop the VM after 5–60 minutes with no running containers and no build in progress | Off by default; VM-managing providers only |
 | ☑ | Notifications | Pull/build finished, container failed | Tasks finished in the background; containers that exit with an error or OOM | `tauri-plugin-notification`; a `docker events` watcher follows the selected engine |
 | ☐ | Auto-update | Built in | Homebrew only | Tauri updater plugin |
-| ☐ | Troubleshoot page | Diagnostics bundle, factory reset, clean/purge data | Colima Data tab covers part | |
+| ◐ | Troubleshoot page | Diagnostics bundle, factory reset, clean/purge data | **Runtime ▸ Troubleshoot**: a diagnostics report to review, copy or save; reset and purge stay in the Colima **Data** tab | No one-click factory reset of Scuttle's own settings |
 | ◐ | Docker Debug | Shell into slim images without a shell | **Debug** on a running container's page, and offered when Shell finds no shell: a busybox container sharing its processes and network, starting in its filesystem (`/proc/1/root`) | Running containers only; busybox tools, no package installs or image debugging |
 | ☐ | Docker Model Runner UI | Pull and run models | Colima `model runner` setting only | |
 | ✗ | Extensions marketplace | | | Large surface; no plan |

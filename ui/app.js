@@ -1278,6 +1278,37 @@ for (const id of ["#idle-stop", "#notify-tasks", "#notify-failures"]) $(id).addE
 $("#notify-test").onclick = () => call("background_test_notification");
 call("background_get", undefined, { quiet: true }).then(renderBackground).catch(() => {});
 
+// ------------------------------------------------------------ diagnostics
+
+const diagDialog = $("#diag-dialog");
+$("#diag-open").onclick = async () => {
+  $("#diag-text").textContent = "Collecting… (this runs a few docker and provider commands)";
+  $("#diag-copy").disabled = $("#diag-save").disabled = true;
+  diagDialog.showModal();
+  try {
+    const report = await invoke("diagnostics_report", { activity: $("#activity-log").textContent });
+    $("#diag-text").textContent = report;
+    $("#diag-copy").disabled = $("#diag-save").disabled = false;
+  } catch (e) {
+    $("#diag-text").textContent = String(e);
+  }
+};
+$("#diag-close").onclick = () => diagDialog.close();
+$("#diag-copy").onclick = async () => {
+  await navigator.clipboard.writeText($("#diag-text").textContent);
+  toast("Diagnostics copied");
+};
+$("#diag-save").onclick = async () => {
+  const file = await dialog.save({ title: "Save diagnostics", defaultPath: `scuttle-diagnostics-${new Date().toISOString().slice(0, 10)}.txt`, filters: [{ name: "Text", extensions: ["txt"] }] });
+  if (!file) return;
+  try {
+    await call("diagnostics_save", { file, report: $("#diag-text").textContent });
+    toast(`Saved to ${file}`);
+  } catch {
+    // call showed the error.
+  }
+};
+
 // ------------------------------------------------------- pinned toolbars
 
 // List toolbars stick right under the page header, whose height varies

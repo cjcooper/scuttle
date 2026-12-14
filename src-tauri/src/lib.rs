@@ -6,6 +6,7 @@ mod background;
 mod colima_config;
 mod commands;
 mod compose;
+mod diagnostics;
 mod engine;
 mod error;
 mod files;
@@ -113,6 +114,8 @@ pub fn run() {
             commands::scan_image,
             commands::debug_shell,
             background::background_get,
+            diagnostics::diagnostics_report,
+            diagnostics::diagnostics_save,
             background::background_set,
             background::background_test_notification,
             hub::hub_search,

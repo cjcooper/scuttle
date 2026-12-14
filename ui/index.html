@@ -120,6 +120,13 @@
         <p class="hint">Shell windows and <code>--rm</code> containers never notify.</p>
       </div>
       <div class="card">
+        <h2>Troubleshoot</h2>
+        <div class="row">
+          <button class="secondary" id="diag-open" title="Versions, engine and VM state, config and recent logs, in one report to review">Collect diagnostics…</button>
+          <span class="hint grow">For a bug report. To reset a Colima profile or remove its data, use the profile's <b>Data</b> tab (Profiles ▸ Settings).</span>
+        </div>
+      </div>
+      <div class="card">
         <h2>Profiles</h2>
         <table>
           <thead><tr><th>Name</th><th>State</th><th>Arch</th><th>CPUs</th><th>Memory</th><th>Disk</th><th>Runtime / Detail</th><th></th></tr></thead>
@@ -705,6 +712,21 @@
             <button class="secondary small" id="hub-more" hidden>Load more</button>
           </div>
         </div>
+      </div>
+    </dialog>
+
+    <dialog class="modal" id="diag-dialog">
+      <header class="modal-head">
+        <h1>Diagnostics</h1>
+        <div class="toolbar">
+          <button class="secondary small" id="diag-copy" disabled>Copy</button>
+          <button class="secondary small" id="diag-save" disabled>Save…</button>
+          <button class="ghost close" id="diag-close" title="Close (Esc)">✕</button>
+        </div>
+      </header>
+      <div class="modal-body">
+        <p class="hint">Home folder paths are shown as <code>~</code> and <code>env:</code> values in colima.yaml are hidden. Read it through before sharing: logs can still contain names, hosts or other details.</p>
+        <pre class="log" id="diag-text"></pre>
       </div>
     </dialog>
 
