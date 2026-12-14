@@ -9,6 +9,7 @@ use crate::aws::{self, EcrRegistry};
 use crate::colima_config;
 use crate::engine::{
     self, BuildRequest, ContainerAction, ContainerInfo, DiskUsage, ImageInfo, RunRequest,
+    VolumeInfo,
 };
 use crate::error::Result;
 use crate::history;
@@ -107,6 +108,8 @@ pub async fn run_prune(app: &AppHandle, what: Prune, task_id: &str) -> Result<St
         Prune::DanglingImages => docker.prune_images(false).await,
         Prune::UnusedImages => docker.prune_images(true).await,
         Prune::BuildCache => docker.prune_build_cache(false).await,
+        Prune::AnonymousVolumes => docker.prune_volumes(false).await,
+        Prune::UnusedVolumes => docker.prune_volumes(true).await,
     };
     match &result {
         Ok(out) => out.lines().for_each(|l| sink(l)),
@@ -120,6 +123,8 @@ pub enum Prune {
     DanglingImages,
     UnusedImages,
     BuildCache,
+    AnonymousVolumes,
+    UnusedVolumes,
 }
 
 impl Prune {
@@ -128,6 +133,8 @@ impl Prune {
             Prune::DanglingImages => "Removing dangling images…",
             Prune::UnusedImages => "Removing all unused images…",
             Prune::BuildCache => "Pruning build cache…",
+            Prune::AnonymousVolumes => "Removing unused anonymous volumes…",
+            Prune::UnusedVolumes => "Removing all unused volumes…",
         }
     }
 }
@@ -362,6 +369,44 @@ pub async fn prune_images(app: AppHandle, all: bool, task_id: String) -> Result<
 #[tauri::command]
 pub async fn prune_build_cache(app: AppHandle, task_id: String) -> Result<String> {
     run_prune(&app, Prune::BuildCache, &task_id).await
+}
+
+#[tauri::command]
+pub async fn list_volumes(state: State<'_, AppState>) -> Result<Vec<VolumeInfo>> {
+    state.docker().await?.volumes().await
+}
+
+#[tauri::command]
+pub async fn create_volume(
+    state: State<'_, AppState>,
+    name: String,
+    driver: Option<String>,
+) -> Result<String> {
+    state
+        .docker()
+        .await?
+        .create_volume(&name, driver.as_deref())
+        .await
+}
+
+#[tauri::command]
+pub async fn remove_volumes(
+    state: State<'_, AppState>,
+    names: Vec<String>,
+    force: bool,
+) -> Result<String> {
+    state.docker().await?.remove_volumes(&names, force).await
+}
+
+/// `all = false` removes unused anonymous volumes; `true` every unused one.
+#[tauri::command]
+pub async fn prune_volumes(app: AppHandle, all: bool, task_id: String) -> Result<String> {
+    let what = if all {
+        Prune::UnusedVolumes
+    } else {
+        Prune::AnonymousVolumes
+    };
+    run_prune(&app, what, &task_id).await
 }
 
 #[tauri::command]

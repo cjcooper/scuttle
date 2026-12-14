@@ -24,6 +24,11 @@ Scuttle was previously called **Container Desktop**. On first start it copies se
   Wake only undoes what the app did; containers you paused yourself stay paused. Independently of this setting, the app stops polling while the Mac or its display sleeps, and polls every 60 s instead of 10 s on battery while the dashboard is hidden.
 - **Images ▸ Local**: pull; list, filter and multi-select remove; remove dangling or all unused images; prune the build cache; view disk usage. Each image has **Delete** (removes that tag, or an untagged image by ID, after confirming; if a stopped container uses it, offers to force), **Shell**, which runs `docker run -it --rm --user <shell user> --entrypoint <shell> IMAGE` in your terminal, and **Run…**, which prefills the Run form.
 - **Images ▸ Build**: build context and Dockerfile pickers, tags, platform, target stage, build args, no-cache and pull options, with streamed BuildKit output
+- **Volumes**: every volume with its size, compose project and the containers that use it (from `docker system df -v`; engines that can't measure volumes show no size). Filter, or show unused ones only.
+  - **Create** a volume, optionally named or with a driver.
+  - **Delete** one or a multi-selection, after confirming; **Force** passes `--force`.
+  - **Remove unused anonymous volumes** (`docker volume prune`) or **all unused volumes**, named ones too (`--all`), after confirming.
+  - **Browse** opens a throwaway `alpine` shell with the volume mounted at `/volume`, with no network.
 - **Compose**: register Docker Compose stacks with these settings:
   - a directory, `-f` files in order, project name, profiles, env files and extra environment;
   - **Set UID and GID to my user**, for compose files using `user: "$UID:$GID"`;

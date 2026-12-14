@@ -162,6 +162,7 @@ function showView(name) {
   document.querySelectorAll(".nav").forEach((b) => b.classList.toggle("active", b.dataset.view === name));
   document.querySelectorAll(".view").forEach((v) => v.classList.toggle("active", v.id === `view-${name}`));
   if (name === "images") loadImages();
+  if (name === "volumes") loadVolumes();
   if (name === "containers") { loadContainers(); renderPresets(); }
   if (name === "runtime") loadProfiles();
   if (name === "history") loadHistory();
@@ -1108,6 +1109,7 @@ listen("status", (e) => {
     const active = document.querySelector(".view.active")?.id;
     if (active === "view-images") loadImages();
     if (active === "view-containers") loadContainers();
+    if (active === "view-volumes") loadVolumes();
   }
 });
 

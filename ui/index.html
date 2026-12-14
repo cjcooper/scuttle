@@ -10,6 +10,7 @@
   <script src="app.js" defer></script>
   <script src="colima.js" defer></script>
   <script src="compose.js" defer></script>
+  <script src="volumes.js" defer></script>
   <script src="charts.js" defer></script>
   <script src="resources.js" defer></script>
 </head>
@@ -28,6 +29,7 @@
     <nav>
       <button class="nav active" data-view="runtime"><svg class="nav-icon" viewBox="0 0 16 16" aria-hidden="true"><rect x="3.5" y="3.5" width="9" height="9" rx="1.5"/><rect x="6" y="6" width="4" height="4" rx=".5"/><path d="M6 1.5v2M10 1.5v2M6 12.5v2M10 12.5v2M1.5 6h2M1.5 10h2M12.5 6h2M12.5 10h2"/></svg><span>Runtime</span></button>
       <button class="nav" data-view="images"><svg class="nav-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.75 14.25 5 8 8.25 1.75 5z"/><path d="m1.75 8 6.25 3.25L14.25 8"/><path d="m1.75 11 6.25 3.25L14.25 11"/></svg><span>Images</span></button>
+      <button class="nav" data-view="volumes"><svg class="nav-icon" viewBox="0 0 16 16" aria-hidden="true"><ellipse cx="8" cy="3.75" rx="5.75" ry="2"/><path d="M2.25 3.75v8.5c0 1.1 2.57 2 5.75 2s5.75-.9 5.75-2v-8.5"/><path d="M2.25 8c0 1.1 2.57 2 5.75 2s5.75-.9 5.75-2"/></svg><span>Volumes</span></button>
       <button class="nav" data-view="containers"><svg class="nav-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.75 14 4.75v6.5L8 14.25 2 11.25v-6.5z"/><path d="M2 4.75 8 7.75l6-3M8 7.75v6.5"/></svg><span>Containers</span></button>
       <button class="nav" data-view="compose"><svg class="nav-icon" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.75" y="1.75" width="5.5" height="5.5" rx="1"/><rect x="8.75" y="1.75" width="5.5" height="5.5" rx="1"/><rect x="1.75" y="8.75" width="5.5" height="5.5" rx="1"/><rect x="8.75" y="8.75" width="5.5" height="5.5" rx="1"/></svg><span>Compose</span></button>
       <button class="nav" data-view="resources"><svg class="nav-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 8.5h2.75l1.75-5 3 9.5 2-6.5 1 2.5h2.5"/></svg><span>Resources</span></button>
@@ -185,6 +187,42 @@
           <h2>Build output</h2>
           <pre class="log" id="build-log"></pre>
         </div>
+      </div>
+    </section>
+
+    <!-- Volumes -->
+    <section class="view" id="view-volumes">
+      <header>
+        <h1>Volumes</h1>
+      </header>
+      <div class="card">
+        <h2>Create</h2>
+        <form id="volume-form" class="row">
+          <input class="grow" id="volume-name" placeholder="Name (blank for a random one)" />
+          <input id="volume-driver" placeholder="Driver (local)" />
+          <button type="submit" id="volume-create">Create</button>
+        </form>
+      </div>
+      <div class="card">
+        <h2>Clean up</h2>
+        <p class="hint" id="volumes-summary"></p>
+        <div class="row actions">
+          <button id="volumes-prune-anon" title="docker volume prune: unused anonymous volumes">Remove unused anonymous volumes</button>
+          <button id="volumes-prune-all" class="danger" title="docker volume prune --all: every volume no container uses, named ones too">Remove all unused volumes</button>
+        </div>
+      </div>
+      <div class="card">
+        <div class="row sticky-bar">
+          <input type="search" class="grow" id="volumes-filter" placeholder="Filter volumes…" />
+          <label class="check"><input type="checkbox" id="volumes-unused" /> Unused only</label>
+          <label class="check" title="docker volume rm --force"><input type="checkbox" id="volumes-force" /> Force</label>
+          <button id="volumes-remove" class="danger" disabled>Remove selected</button>
+          <button id="volumes-refresh" class="ghost" title="Refresh">↻</button>
+        </div>
+        <table>
+          <thead><tr><th><input type="checkbox" id="volumes-all" /></th><th>Name</th><th>Project</th><th>Driver</th><th>Size</th><th>Used by</th><th></th></tr></thead>
+          <tbody id="volumes-body"></tbody>
+        </table>
       </div>
     </section>
 

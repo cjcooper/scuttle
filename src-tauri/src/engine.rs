@@ -71,6 +71,65 @@ pub struct DiskUsage {
     pub reclaimable: String,
 }
 
+/// A volume, from `docker system df -v` (with size and link count) or, when
+/// that fails, `docker volume ls` (where both are `N/A`).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all(serialize = "camelCase", deserialize = "PascalCase"))]
+pub struct VolumeInfo {
+    pub name: String,
+    #[serde(default)]
+    pub driver: String,
+    #[serde(default)]
+    pub scope: String,
+    #[serde(default)]
+    pub mountpoint: String,
+    /// `k=v,k2=v2`, as the CLI formats them.
+    #[serde(default)]
+    pub labels: String,
+    #[serde(default)]
+    pub size: String,
+    /// Number of containers using the volume (`N/A` from `volume ls`).
+    #[serde(default)]
+    pub links: String,
+    /// Names of the containers (running or not) that mount it.
+    #[serde(default, skip_deserializing)]
+    pub containers: Vec<String>,
+    /// The compose project that created it, from its labels.
+    #[serde(default, skip_deserializing)]
+    pub project: Option<String>,
+}
+
+impl VolumeInfo {
+    /// The value of one label, e.g. `com.docker.compose.project`.
+    pub fn label(&self, key: &str) -> Option<&str> {
+        self.labels
+            .split(',')
+            .filter_map(|kv| kv.split_once('='))
+            .find(|(k, _)| *k == key)
+            .map(|(_, v)| v)
+    }
+}
+
+/// Which containers mount each volume, from lines of
+/// `{{.Names}}\t{{.Mounts}}` (mounts are volume names or host paths).
+fn volume_users(lines: &str) -> std::collections::HashMap<String, Vec<String>> {
+    let mut users: std::collections::HashMap<String, Vec<String>> = Default::default();
+    for line in lines.lines() {
+        let Some((name, mounts)) = line.split_once('\t') else {
+            continue;
+        };
+        for m in mounts.split(',').map(str::trim).filter(|m| !m.is_empty()) {
+            if !m.starts_with('/') {
+                users
+                    .entry(m.to_string())
+                    .or_default()
+                    .push(name.to_string());
+            }
+        }
+    }
+    users
+}
+
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BuildRequest {
@@ -239,6 +298,95 @@ impl Docker {
             args.push("--all");
         }
         self.run(&args, Duration::from_secs(300)).await
+    }
+
+    /// Every volume, with its size where the engine reports one and the
+    /// containers that mount it.
+    pub async fn volumes(&self) -> Result<Vec<VolumeInfo>> {
+        // `system df -v` measures each volume, so allow it longer.
+        let mut vols: Vec<VolumeInfo> = match self
+            .run(
+                &["system", "df", "--verbose", "--format", "{{json .Volumes}}"],
+                Duration::from_secs(60),
+            )
+            .await
+            .ok()
+            .and_then(|out| serde_json::from_str::<Option<Vec<VolumeInfo>>>(out.trim()).ok())
+        {
+            Some(v) => v.unwrap_or_default(),
+            None => {
+                self.json_lines(&["volume", "ls", "--format", "{{json .}}"])
+                    .await?
+            }
+        };
+        let mounts = self
+            .run(
+                &[
+                    "container",
+                    "ls",
+                    "--all",
+                    "--no-trunc",
+                    "--format",
+                    "{{.Names}}\t{{.Mounts}}",
+                ],
+                process::QUICK,
+            )
+            .await
+            .unwrap_or_default();
+        let mut users = volume_users(&mounts);
+        for v in &mut vols {
+            v.containers = users.remove(&v.name).unwrap_or_default();
+            v.project = v.label("com.docker.compose.project").map(str::to_string);
+        }
+        vols.sort_by(|a, b| a.name.cmp(&b.name));
+        Ok(vols)
+    }
+
+    pub async fn create_volume(&self, name: &str, driver: Option<&str>) -> Result<String> {
+        let mut args = vec!["volume", "create"];
+        if let Some(d) = driver.map(str::trim).filter(|d| !d.is_empty()) {
+            args.extend(["--driver", d]);
+        }
+        let name = name.trim();
+        if !name.is_empty() {
+            args.push(name);
+        }
+        Ok(self
+            .run(&args, Duration::from_secs(30))
+            .await?
+            .trim()
+            .to_string())
+    }
+
+    pub async fn remove_volumes(&self, names: &[String], force: bool) -> Result<String> {
+        if names.is_empty() {
+            return Ok(String::new());
+        }
+        let mut args = vec!["volume", "rm"];
+        if force {
+            args.push("--force");
+        }
+        args.extend(names.iter().map(String::as_str));
+        self.run(&args, Duration::from_secs(120)).await
+    }
+
+    /// `all = false` removes unused anonymous volumes; `true` removes every
+    /// unused volume, named ones too.
+    pub async fn prune_volumes(&self, all: bool) -> Result<String> {
+        let timeout = Duration::from_secs(300);
+        if !all {
+            return self.run(&["volume", "prune", "--force"], timeout).await;
+        }
+        match self
+            .run(&["volume", "prune", "--force", "--all"], timeout)
+            .await
+        {
+            // Podman has no `--all`: its prune already removes every unused volume.
+            Err(e) if e.to_string().contains("unknown flag") => {
+                self.run(&["volume", "prune", "--force"], timeout).await
+            }
+            r => r,
+        }
     }
 
     pub async fn prune_build_cache(&self, all: bool) -> Result<String> {
@@ -548,6 +696,27 @@ mod tests {
     }
 
     #[test]
+    fn parses_volumes_and_users() {
+        let out = r#"[{"Availability":"N/A","Driver":"local","Group":"N/A","Labels":"com.docker.compose.project=dev,com.docker.compose.volume=db","Links":"1","Mountpoint":"/var/lib/docker/volumes/dev_db/_data","Name":"dev_db","Scope":"local","Size":"199.5MB","Status":"N/A"}]"#;
+        let vols: Option<Vec<VolumeInfo>> = serde_json::from_str(out).unwrap();
+        let v = &vols.unwrap()[0];
+        assert_eq!(v.name, "dev_db");
+        assert_eq!(v.size, "199.5MB");
+        assert_eq!(v.links, "1");
+        assert_eq!(v.label("com.docker.compose.project"), Some("dev"));
+        assert_eq!(v.label("missing"), None);
+        // An engine with no volumes prints `null`.
+        let none: Option<Vec<VolumeInfo>> = serde_json::from_str("null").unwrap();
+        assert!(none.is_none());
+
+        let users =
+            volume_users("dev-mysql-1\t/Users/me/seed.sql,dev_db\nweb\t\nworker\tdev_db,cache\n");
+        assert_eq!(users["dev_db"], ["dev-mysql-1", "worker"]);
+        assert_eq!(users["cache"], ["worker"]);
+        assert!(!users.contains_key("/Users/me/seed.sql"));
+    }
+
+    #[test]
     fn builds_image_shell_command() {
         let req = shell_run_request("example/php:APP-1", "root", "/bin/bash");
         assert_eq!(
@@ -593,6 +762,12 @@ mod tests {
             println!("{} images", d.images().await.unwrap().len());
             println!("{} containers", d.containers().await.unwrap().len());
             println!("{:?}", d.disk_usage().await.unwrap());
+            for v in d.volumes().await.unwrap() {
+                println!(
+                    "volume {} size={} links={} project={:?} used by {:?}",
+                    v.name, v.size, v.links, v.project, v.containers
+                );
+            }
             let ctx = crate::runtime::DockerContext.profiles().await.unwrap();
             println!(
                 "contexts: {:?}",
