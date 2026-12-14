@@ -131,6 +131,10 @@ async function connect(newOptions) {
   $("#shell-command").textContent = session.command;
   $("#shell-command").title = session.command;
   document.title = isCommand ? session.title : `${session.title} (${userLabel(options.user)})`;
+  // Log windows have no search of their own; the terminal app's ⌘F does it.
+  $("#pop-out").title = isCommand
+    ? "Open in your terminal app, where ⌘F searches the log"
+    : "Open this session in your terminal app";
   renderOptions();
   term.focus();
 }
