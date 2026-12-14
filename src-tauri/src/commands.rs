@@ -8,8 +8,8 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use crate::aws::{self, EcrRegistry};
 use crate::colima_config;
 use crate::engine::{
-    self, BuildRequest, ContainerAction, ContainerInfo, DiskUsage, ImageInfo, RunRequest,
-    VolumeInfo,
+    self, BuildRequest, ContainerAction, ContainerInfo, DiskUsage, ImageInfo, NetworkInfo,
+    NetworkRequest, RunRequest, VolumeInfo,
 };
 use crate::error::Result;
 use crate::history;
@@ -407,6 +407,40 @@ pub async fn prune_volumes(app: AppHandle, all: bool, task_id: String) -> Result
         Prune::AnonymousVolumes
     };
     run_prune(&app, what, &task_id).await
+}
+
+#[tauri::command]
+pub async fn list_networks(state: State<'_, AppState>) -> Result<Vec<NetworkInfo>> {
+    state.docker().await?.networks().await
+}
+
+#[tauri::command]
+pub async fn create_network(state: State<'_, AppState>, request: NetworkRequest) -> Result<String> {
+    state.docker().await?.create_network(&request).await
+}
+
+#[tauri::command]
+pub async fn remove_networks(state: State<'_, AppState>, names: Vec<String>) -> Result<String> {
+    state.docker().await?.remove_networks(&names).await
+}
+
+#[tauri::command]
+pub async fn prune_networks(state: State<'_, AppState>) -> Result<String> {
+    state.docker().await?.prune_networks().await
+}
+
+#[tauri::command]
+pub async fn network_connect(
+    state: State<'_, AppState>,
+    network: String,
+    container: String,
+    connect: bool,
+) -> Result<()> {
+    state
+        .docker()
+        .await?
+        .network_connect(&network, &container, connect)
+        .await
 }
 
 #[tauri::command]

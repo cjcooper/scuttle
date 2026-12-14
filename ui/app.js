@@ -163,7 +163,11 @@ function showView(name) {
   document.querySelectorAll(".view").forEach((v) => v.classList.toggle("active", v.id === `view-${name}`));
   if (name === "images") loadImages();
   if (name === "volumes") loadVolumes();
-  if (name === "containers") { loadContainers(); renderPresets(); }
+  if (name === "containers") {
+    loadContainers();
+    renderPresets();
+    if ($("#containers-networks").classList.contains("active")) loadNetworks();
+  }
   if (name === "runtime") loadProfiles();
   if (name === "history") loadHistory();
   if (name === "compose") loadStacks();
@@ -183,6 +187,7 @@ function showTab(id) {
   view.querySelectorAll(".subview").forEach((v) => v.classList.toggle("active", v === target));
   if (id === "containers-run") updatePreview();
   if (id === "images-registries") loadRegistries();
+  if (id === "containers-networks") loadNetworks();
 }
 
 // ------------------------------------------------------------------ status

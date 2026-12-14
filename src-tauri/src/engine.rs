@@ -130,6 +130,98 @@ fn volume_users(lines: &str) -> std::collections::HashMap<String, Vec<String>> {
     users
 }
 
+/// A network, from `docker network inspect`.
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NetworkInfo {
+    pub id: String,
+    pub name: String,
+    pub driver: String,
+    pub scope: String,
+    pub internal: bool,
+    /// `bridge`, `host` and `none`: the engine's own, which can't be removed.
+    pub builtin: bool,
+    /// `subnet` or `subnet via gateway`, one per IPAM config.
+    pub subnets: Vec<String>,
+    /// The compose project that created it, from its labels.
+    pub project: Option<String>,
+    /// Running containers attached to it (stopped ones aren't listed).
+    pub containers: Vec<NetworkEndpoint>,
+}
+
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NetworkEndpoint {
+    pub name: String,
+    pub ipv4: String,
+}
+
+/// The engine's predefined networks.
+const BUILTIN_NETWORKS: [&str; 3] = ["bridge", "host", "none"];
+
+/// Networks from the JSON array `docker network inspect` prints.
+fn parse_networks(json: &str) -> Result<Vec<NetworkInfo>> {
+    let list: Vec<serde_json::Value> = serde_json::from_str(json.trim())?;
+    let s = |v: &serde_json::Value| v.as_str().unwrap_or_default().to_string();
+    let mut out: Vec<NetworkInfo> = list
+        .iter()
+        .map(|n| {
+            let name = s(&n["Name"]);
+            let subnets = n["IPAM"]["Config"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|c| {
+                    let subnet = c["Subnet"].as_str().filter(|x| !x.is_empty())?;
+                    Some(match c["Gateway"].as_str().filter(|g| !g.is_empty()) {
+                        Some(g) => format!("{subnet} via {g}"),
+                        None => subnet.to_string(),
+                    })
+                })
+                .collect();
+            let mut containers: Vec<NetworkEndpoint> = n["Containers"]
+                .as_object()
+                .into_iter()
+                .flatten()
+                .map(|(id, c)| NetworkEndpoint {
+                    name: c["Name"]
+                        .as_str()
+                        .map(str::to_string)
+                        .unwrap_or_else(|| id.chars().take(12).collect()),
+                    ipv4: s(&c["IPv4Address"]),
+                })
+                .collect();
+            containers.sort_by(|a, b| a.name.cmp(&b.name));
+            NetworkInfo {
+                id: s(&n["Id"]),
+                builtin: BUILTIN_NETWORKS.contains(&name.as_str()),
+                name,
+                driver: s(&n["Driver"]),
+                scope: s(&n["Scope"]),
+                internal: n["Internal"].as_bool().unwrap_or(false),
+                subnets,
+                project: n["Labels"]["com.docker.compose.project"]
+                    .as_str()
+                    .map(str::to_string),
+                containers,
+            }
+        })
+        .collect();
+    out.sort_by(|a, b| (!a.builtin, &a.name).cmp(&(!b.builtin, &b.name)));
+    Ok(out)
+}
+
+/// Options for `docker network create`.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct NetworkRequest {
+    pub name: String,
+    pub driver: Option<String>,
+    pub subnet: Option<String>,
+    pub gateway: Option<String>,
+    pub internal: bool,
+}
+
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BuildRequest {
@@ -387,6 +479,75 @@ impl Docker {
             }
             r => r,
         }
+    }
+
+    pub async fn networks(&self) -> Result<Vec<NetworkInfo>> {
+        let ids = self
+            .run(&["network", "ls", "--quiet", "--no-trunc"], process::QUICK)
+            .await?;
+        let mut args = vec!["network", "inspect"];
+        args.extend(ids.lines().map(str::trim).filter(|l| !l.is_empty()));
+        if args.len() == 2 {
+            return Ok(Vec::new());
+        }
+        parse_networks(&self.run(&args, process::QUICK).await?)
+    }
+
+    pub async fn create_network(&self, req: &NetworkRequest) -> Result<String> {
+        let name = req.name.trim();
+        if name.is_empty() {
+            return Err(AppError::msg("Enter a network name"));
+        }
+        let mut args = vec!["network", "create"];
+        if let Some(d) = non_empty(&req.driver) {
+            args.extend(["--driver", d]);
+        }
+        if let Some(s) = non_empty(&req.subnet) {
+            args.extend(["--subnet", s]);
+        }
+        if let Some(g) = non_empty(&req.gateway) {
+            args.extend(["--gateway", g]);
+        }
+        if req.internal {
+            args.push("--internal");
+        }
+        args.push(name);
+        Ok(self
+            .run(&args, Duration::from_secs(30))
+            .await?
+            .trim()
+            .to_string())
+    }
+
+    pub async fn remove_networks(&self, names: &[String]) -> Result<String> {
+        if names.is_empty() {
+            return Ok(String::new());
+        }
+        let mut args = vec!["network", "rm"];
+        args.extend(names.iter().map(String::as_str));
+        self.run(&args, Duration::from_secs(60)).await
+    }
+
+    /// Remove every custom network no container uses.
+    pub async fn prune_networks(&self) -> Result<String> {
+        self.run(&["network", "prune", "--force"], Duration::from_secs(120))
+            .await
+    }
+
+    /// Connect a container to a network, or disconnect it.
+    pub async fn network_connect(
+        &self,
+        network: &str,
+        container: &str,
+        connect: bool,
+    ) -> Result<()> {
+        let verb = if connect { "connect" } else { "disconnect" };
+        self.run(
+            &["network", verb, network, container],
+            Duration::from_secs(30),
+        )
+        .await
+        .map(|_| ())
     }
 
     pub async fn prune_build_cache(&self, all: bool) -> Result<String> {
@@ -729,6 +890,34 @@ mod tests {
     }
 
     #[test]
+    fn parses_networks() {
+        let json = r#"[
+          {"Name":"eg","Id":"abc","Driver":"bridge","Scope":"local","Internal":false,
+           "IPAM":{"Config":[{"Subnet":"172.18.0.0/16","Gateway":"172.18.0.1"}]},
+           "Containers":{"8045f6":{"Name":"db-1","IPv4Address":"172.18.0.2/16"}},
+           "Labels":{"com.docker.compose.project":"eg_system"}},
+          {"Name":"none","Id":"n","Driver":"null","Scope":"local","Internal":false,
+           "IPAM":{"Config":[]},"Containers":{},"Labels":{}},
+          {"Name":"iso","Id":"i","Driver":"bridge","Scope":"local","Internal":true,
+           "IPAM":{"Config":[{"Subnet":"10.9.0.0/24"}]},"Containers":null,"Labels":null}
+        ]"#;
+        let n = parse_networks(json).unwrap();
+        // Built-in networks first, then by name.
+        assert_eq!(
+            n.iter().map(|x| x.name.as_str()).collect::<Vec<_>>(),
+            ["none", "eg", "iso"]
+        );
+        assert!(n[0].builtin);
+        assert_eq!(n[1].subnets, ["172.18.0.0/16 via 172.18.0.1"]);
+        assert_eq!(n[1].project.as_deref(), Some("eg_system"));
+        assert_eq!(n[1].containers[0].name, "db-1");
+        assert_eq!(n[1].containers[0].ipv4, "172.18.0.2/16");
+        assert!(n[2].internal);
+        assert_eq!(n[2].subnets, ["10.9.0.0/24"]);
+        assert!(n[2].containers.is_empty());
+    }
+
+    #[test]
     fn builds_image_shell_command() {
         let req = shell_run_request("example/php:APP-1", "root", "/bin/bash");
         assert_eq!(
@@ -774,6 +963,12 @@ mod tests {
             println!("{} images", d.images().await.unwrap().len());
             println!("{} containers", d.containers().await.unwrap().len());
             println!("{:?}", d.disk_usage().await.unwrap());
+            for n in d.networks().await.unwrap() {
+                println!(
+                    "network {} {} builtin={} {:?} project={:?} {:?}",
+                    n.name, n.driver, n.builtin, n.subnets, n.project, n.containers
+                );
+            }
             for v in d.volumes().await.unwrap() {
                 println!(
                     "volume {} size={} links={} project={:?} used by {:?}",

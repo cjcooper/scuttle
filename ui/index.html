@@ -11,6 +11,7 @@
   <script src="colima.js" defer></script>
   <script src="compose.js" defer></script>
   <script src="volumes.js" defer></script>
+  <script src="networks.js" defer></script>
   <script src="charts.js" defer></script>
   <script src="resources.js" defer></script>
 </head>
@@ -266,6 +267,7 @@
         <div class="tabs" data-group="containers">
           <button class="tab active" data-tab="containers-list">Containers</button>
           <button class="tab" data-tab="containers-run">Run</button>
+          <button class="tab" data-tab="containers-networks">Networks</button>
         </div>
       </header>
 
@@ -279,6 +281,35 @@
           <table>
             <thead><tr><th>Name</th><th>Image</th><th>State</th><th>Status</th><th>Ports</th><th></th></tr></thead>
             <tbody id="containers-body"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="subview" id="containers-networks">
+        <form class="card form" id="network-form">
+          <h2>Create</h2>
+          <div class="row">
+            <label class="grow">Name <input id="network-name" required placeholder="my-net" /></label>
+            <label>Driver <input id="network-driver" placeholder="bridge" list="network-drivers" /></label>
+            <label>Subnet <input id="network-subnet" class="mono" placeholder="172.30.0.0/16" /></label>
+            <label>Gateway <input id="network-gateway" class="mono" placeholder="172.30.0.1" /></label>
+          </div>
+          <div class="row">
+            <label class="check" title="--internal: no route to the outside world"><input type="checkbox" id="network-internal" /> Internal (no outside access)</label>
+            <span class="grow"></span>
+            <button type="submit" id="network-create">Create</button>
+          </div>
+          <datalist id="network-drivers"><option value="bridge"></option><option value="macvlan"></option><option value="ipvlan"></option><option value="overlay"></option></datalist>
+        </form>
+        <div class="card">
+          <div class="row sticky-bar">
+            <input type="search" class="grow" id="networks-filter" placeholder="Filter networks…" />
+            <button id="networks-prune" class="secondary" title="docker network prune: every custom network no container uses">Remove unused</button>
+            <button id="networks-refresh" class="ghost" title="Refresh">↻</button>
+          </div>
+          <table>
+            <thead><tr><th>Name</th><th>Project</th><th>Driver</th><th>Subnet</th><th>Running containers</th><th></th></tr></thead>
+            <tbody id="networks-body"></tbody>
           </table>
         </div>
       </div>
