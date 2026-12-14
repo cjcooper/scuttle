@@ -9,6 +9,7 @@ mod engine;
 mod error;
 mod files;
 mod history;
+mod hub;
 mod login;
 mod menu;
 mod migrate;
@@ -106,6 +107,10 @@ pub fn run() {
             commands::push_image,
             commands::tag_image,
             commands::image_details,
+            commands::scout_available,
+            commands::scan_image,
+            hub::hub_search,
+            hub::hub_tags,
             commands::list_builds,
             commands::remove_builds,
             commands::open_build_record,

@@ -594,3 +594,5 @@ table.layers tr.empty-layer td { color: var(--muted); }
 .badge.completed { background: color-mix(in srgb, var(--ok) 25%, transparent); }
 .badge.error, .badge.failed { background: color-mix(in srgb, var(--danger) 20%, transparent); }
 .badge.canceled, .badge.inactive { background: color-mix(in srgb, var(--muted) 20%, transparent); }
+.badge.official { background: color-mix(in srgb, var(--accent) 20%, transparent); margin-left: 6px; }
+#hub-results td:nth-child(3) { color: var(--muted); }

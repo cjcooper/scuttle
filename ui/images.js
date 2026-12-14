@@ -90,6 +90,38 @@ $("#image-save").onclick = () => {
   saveImages([tagged ? imageShown.ref : i.id], imageShown.ref);
 };
 
+// ------------------------------------------------------------------- scan
+
+/**
+ * Scan with Docker Scout when its CLI plugin is installed, otherwise offer
+ * Trivy in a throwaway container. Results open in a window.
+ */
+$("#image-scan").onclick = async () => {
+  if (!imageShown) return;
+  const i = imageShown.item;
+  const image = i.repository !== "<none>" && i.tag !== "<none>" ? imageShown.ref : i.id;
+  const btn = $("#image-scan");
+  btn.disabled = true;
+  try {
+    const scout = await call("scout_available", {}, { quiet: true }).catch(() => false);
+    let tool = "scout";
+    if (!scout) {
+      const ok = await confirmAction(
+        "Docker Scout isn't installed, so Scuttle can scan with Trivy in a throwaway container instead.\n\n" +
+        "This pulls aquasec/trivy from Docker Hub the first time, mounts the engine's socket into it so it can read the image, " +
+        "and keeps its vulnerability database in the volume scuttle-trivy-cache.",
+        "Scan with Trivy", "Scan");
+      if (!ok) return;
+      tool = "trivy";
+    }
+    await call("scan_image", { image, tool });
+  } catch {
+    // call showed the error.
+  } finally {
+    btn.disabled = false;
+  }
+};
+
 // ------------------------------------------------------------ save / load
 
 const fileStem = (ref) => ref.replace(/^sha256:/, "").replace(/^.*\//, "").replace(/[:@]/g, "-").slice(0, 60) || "image";

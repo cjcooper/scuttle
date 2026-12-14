@@ -621,6 +621,58 @@ pub async fn remove_builder(state: State<'_, AppState>, name: String) -> Result<
     state.docker().await?.remove_builder(&name).await
 }
 
+/// Trivy, run as a container when Docker Scout isn't installed.
+const TRIVY_IMAGE: &str = "aquasec/trivy:latest";
+/// Keeps Trivy's vulnerability database between scans.
+const TRIVY_CACHE_VOLUME: &str = "scuttle-trivy-cache";
+
+/// Whether the Docker Scout CLI plugin is installed.
+#[tauri::command]
+pub async fn scout_available(state: State<'_, AppState>) -> Result<bool> {
+    let docker = state.docker().await?;
+    let cmd = docker.cli(&["scout", "version"])?;
+    Ok(
+        crate::process::output(cmd, std::time::Duration::from_secs(10))
+            .await
+            .is_ok(),
+    )
+}
+
+/// The docker arguments that scan `image` with `tool` (`scout` or `trivy`).
+fn scan_args(image: &str, tool: &str) -> Result<Vec<String>> {
+    match tool {
+        "scout" => Ok(["scout", "cves", image].map(String::from).to_vec()),
+        "trivy" => engine::run_args(&RunRequest {
+            image: TRIVY_IMAGE.into(),
+            // The engine's socket inside the VM, so Trivy can read local images.
+            volumes: vec![
+                "/var/run/docker.sock:/var/run/docker.sock".into(),
+                format!("{TRIVY_CACHE_VOLUME}:/root/.cache"),
+            ],
+            command: ["image", "--scanners", "vuln", image]
+                .map(String::from)
+                .to_vec(),
+            interactive: true,
+            remove: true,
+            ..Default::default()
+        }),
+        _ => Err(crate::error::AppError::msg("unknown scanner")),
+    }
+}
+
+/// Scan an image for known vulnerabilities, in a window that stays open.
+#[tauri::command]
+pub fn scan_image(app: AppHandle, image: String, tool: String) -> Result<()> {
+    let image = image.trim();
+    let target = ShellTarget::Command {
+        title: format!("{image} vulnerabilities"),
+        args: scan_args(image, &tool)?,
+        cwd: None,
+        env: Vec::new(),
+    };
+    shell::open(&app, target, None)
+}
+
 /// What the image details dialog shows.
 #[derive(Serialize)]
 pub struct ImageDetails {
@@ -1110,4 +1162,25 @@ pub async fn colima_delete_all(app: AppHandle, clear_cache: bool, task_id: Strin
 pub async fn colima_prune(app: AppHandle, task_id: String) -> Result<()> {
     let args = vec!["prune".into(), "--all".into(), "--force".into()];
     colima_lifecycle(&app, "Clearing cache", args, &task_id).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn scan_commands() {
+        assert_eq!(
+            scan_args("redis:7", "scout").unwrap(),
+            ["scout", "cves", "redis:7"]
+        );
+        let trivy = scan_args("redis:7", "trivy").unwrap().join(" ");
+        assert!(trivy.contains("--rm"));
+        assert!(
+            trivy.contains("aquasec/trivy:latest image --scanners vuln redis:7"),
+            "{trivy}"
+        );
+        assert!(trivy.contains("scuttle-trivy-cache:/root/.cache"));
+        assert!(scan_args("x", "rm -rf").is_err());
+    }
 }

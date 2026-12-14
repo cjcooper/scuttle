@@ -15,6 +15,7 @@
   <script src="files.js" defer></script>
   <script src="images.js" defer></script>
   <script src="builds.js" defer></script>
+  <script src="hub.js" defer></script>
   <script src="charts.js" defer></script>
   <script src="resources.js" defer></script>
 </head>
@@ -121,6 +122,7 @@
             <div class="row">
               <input class="grow" id="pull-image" placeholder="registry/repository:tag" list="image-names" />
               <button type="submit" id="pull-submit">Pull</button>
+              <button type="button" class="secondary" id="hub-open" title="Search Docker Hub and browse a repository's tags">Search Hub…</button>
             </div>
           <div class="row aws-row" id="pull-aws" hidden>
             <label>AWS profile
@@ -624,6 +626,7 @@
       <header class="modal-head">
         <h1 id="image-title">Image</h1>
         <div class="toolbar">
+          <button class="secondary small" id="image-scan" title="Known vulnerabilities, with Docker Scout or Trivy">Scan</button>
           <button class="secondary small" id="image-save" title="docker image save, to a .tar">Save…</button>
           <button class="ghost close" id="image-close" title="Close (Esc)">✕</button>
         </div>
@@ -640,6 +643,42 @@
             <tbody id="image-layers"></tbody>
           </table>
           <p class="hint" id="image-layers-foot"></p>
+        </div>
+      </div>
+    </dialog>
+
+    <dialog class="modal" id="hub-dialog">
+      <header class="modal-head">
+        <h1>Docker Hub</h1>
+        <div class="toolbar">
+          <button class="ghost close" id="hub-close" title="Close (Esc)">✕</button>
+        </div>
+      </header>
+      <div class="modal-body">
+        <form class="card row" id="hub-form" autocomplete="off">
+          <input type="search" class="grow" id="hub-term" placeholder="Search Docker Hub, or enter a repository such as library/redis" />
+          <button type="submit" id="hub-search">Search</button>
+        </form>
+        <div class="card" id="hub-results-card">
+          <table>
+            <thead><tr><th>Repository</th><th>Stars</th><th>Description</th><th></th></tr></thead>
+            <tbody id="hub-results"></tbody>
+          </table>
+        </div>
+        <div class="card" id="hub-tags-card" hidden>
+          <div class="row sticky-bar">
+            <button class="ghost small" id="hub-back" title="Back to the search results">←</button>
+            <h2 class="grow mono" id="hub-repo"></h2>
+            <input type="search" id="hub-tag-filter" placeholder="Filter tags…" />
+          </div>
+          <table>
+            <thead><tr><th>Tag</th><th>Platforms</th><th>Size</th><th>Pushed</th><th></th></tr></thead>
+            <tbody id="hub-tags"></tbody>
+          </table>
+          <div class="row">
+            <span class="hint grow" id="hub-tags-foot"></span>
+            <button class="secondary small" id="hub-more" hidden>Load more</button>
+          </div>
         </div>
       </div>
     </dialog>

@@ -23,8 +23,8 @@ Status: ☐ not started · ◐ in progress · ☑ done · ✗ out of scope
 |---|---|---|---|---|
 | ☑ | Image layers and history | Per-layer size and the Dockerfile command behind it | Click an image's name: details (platform, digest, entrypoint, env, labels) and its layers | Metadata-only (0 B) entries are hidden unless asked for |
 | ☑ | Image save/load | Export an image to a tarball, load one | **Save…** in the image details, **Save selected…** and **Load…** on the image list | Saving by name keeps the tags |
-| ☐ | Docker Hub search, remote repos and tags | Search Hub; browse remote tags | — | |
-| ☐ | Vulnerability scanning (Docker Scout) | CVEs, SBOM, base-image advice | — | Could use `docker scout` if installed, or Trivy/Grype |
+| ◐ | Docker Hub search, remote repos and tags | Search Hub; browse remote tags | **Search Hub…** next to Pull: search (`docker search`), then a repository's tags with platforms, size and push date; Pull or Use | Docker Hub only; other registries' tags need their own token flow. No signed-in Hub account features |
+| ◐ | Vulnerability scanning (Docker Scout) | CVEs, SBOM, base-image advice | **Scan** in the image details: `docker scout cves` when the plugin is installed, otherwise Trivy in a throwaway container (asks first) | Report opens in a window; no SBOM view, base-image advice or policy |
 | ☑ | Builds history | Past builds with timings, cache use and logs | **Images ▸ Builds**: status, steps, cache use, duration; logs and details in a window; delete or clear | Needs buildx 0.23 or later (`docker buildx history`); shows the engine builder's records |
 | ◐ | Builder management | `docker buildx` builders, multi-platform builders, Build Cloud | **Images ▸ Builds**: list, create a `docker-container` builder, remove; pick one in **Build** | No Build Cloud; no `buildx use` (the Build form picks per build instead) |
 | ☑ | `docker commit` / container export | Turn a container into an image or tarball | **Commit…** and **Export…** on a container's detail page (Resources) | |
