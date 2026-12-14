@@ -60,12 +60,13 @@ const SECTIONS = [
     { key: "network.dnsHosts", label: "DNS hosts", type: "kv", help: "name=target per line." },
   ]},
   { title: "Mounts", custom: "mounts" },
+  { title: "Proxy", custom: "proxy" },
   { title: "Environment", fields: [
     { key: "env", label: "VM environment variables", type: "kv", help: "KEY=value per line.", wide: true },
   ]},
   { title: "Docker daemon (daemon.json)", fields: [
-    { key: "docker", label: "Settings", type: "json", wide: true,
-      help: 'e.g. {"insecure-registries": ["myregistry:5000"], "features": {"buildkit": true}}' },
+    { key: "docker", label: "Settings", type: "json", wide: true, omit: ["proxies"],
+      help: 'e.g. {"insecure-registries": ["myregistry:5000"], "features": {"buildkit": true}}. Proxies are set in the Proxy section.' },
   ]},
   { title: "Provision scripts", custom: "provision" },
   { title: "Other", fields: [
@@ -157,17 +158,23 @@ function fieldEl(f) {
     }
     case "kv": {
       const ta = el("textarea", { rows: 3, value: kvToText(value) });
+      ta.dataset.cfgKey = f.key;
       ta.oninput = () => onChange(textToKv(ta.value));
       return wrap(ta);
     }
     case "json": {
-      const ta = el("textarea", { rows: 5, value: Object.keys(value ?? {}).length ? JSON.stringify(value, null, 2) : "" });
+      // Keys another section edits (e.g. proxies) are hidden here and kept.
+      const omitted = (f.omit ?? []).filter((k) => value && k in value);
+      const shown = Object.fromEntries(Object.entries(value ?? {}).filter(([k]) => !(f.omit ?? []).includes(k)));
+      const ta = el("textarea", { rows: 5, value: Object.keys(shown).length ? JSON.stringify(shown, null, 2) : "" });
       const err = el("small", { className: "cfg-json-error" });
       ta.oninput = () => {
         try {
           const v = ta.value.trim() ? JSON.parse(ta.value) : {};
           if (typeof v !== "object" || Array.isArray(v)) throw new Error("must be a JSON object");
           err.textContent = "";
+          const current = getPath(cfgModel, f.key) ?? {};
+          for (const k of f.omit ?? []) if (k in current) v[k] = current[k];
           onChange(v);
         } catch (e) {
           err.textContent = `Invalid JSON: ${e.message}`;
@@ -183,6 +190,57 @@ function fieldEl(f) {
       return wrap(input);
     }
   }
+}
+
+const PROXY_KEYS = [
+  ["http-proxy", "HTTP_PROXY", "HTTP proxy", "http://proxy.example.com:3128"],
+  ["https-proxy", "HTTPS_PROXY", "HTTPS proxy", "http://proxy.example.com:3128"],
+  ["no-proxy", "NO_PROXY", "No proxy for", "localhost,127.0.0.1,.internal"],
+];
+
+/**
+ * Proxies for the Docker daemon (`proxies` in daemon.json: pulls, pushes and
+ * builds' base images) and, optionally, the same values in the VM
+ * environment (upper- and lower-case) for everything else in the VM.
+ */
+function proxyEl() {
+  cfgModel.docker ??= {};
+  cfgModel.env ??= {};
+  const proxies = () => cfgModel.docker.proxies ?? {};
+  const inVm = () => PROXY_KEYS.some(([, env]) => cfgModel.env[env]);
+  const mirror = el("input", { type: "checkbox", checked: inVm() });
+  const syncEnv = () => {
+    for (const [key, env] of PROXY_KEYS) {
+      const v = proxies()[key];
+      for (const name of [env, env.toLowerCase()]) {
+        if (mirror.checked && v) cfgModel.env[name] = v;
+        else delete cfgModel.env[name];
+      }
+    }
+    // Keep the Environment box in step, so editing it later keeps these.
+    const envBox = document.querySelector('textarea[data-cfg-key="env"]');
+    if (envBox) envBox.value = kvToText(cfgModel.env);
+  };
+  const inputs = PROXY_KEYS.map(([key, , label, placeholder]) => {
+    const input = el("input", { value: proxies()[key] ?? "", placeholder, className: "mono" });
+    input.oninput = () => {
+      const p = { ...proxies() };
+      if (input.value.trim()) p[key] = input.value.trim();
+      else delete p[key];
+      if (Object.keys(p).length) cfgModel.docker.proxies = p;
+      else delete cfgModel.docker.proxies;
+      syncEnv();
+      updateDirty();
+    };
+    return el("label", { className: "cfg-field" + (key === "no-proxy" ? " wide" : "") }, el("span", {}, label), input);
+  });
+  mirror.onchange = () => { syncEnv(); updateDirty(); };
+  return el("div", {},
+    el("div", { className: "cfg-grid" }, ...inputs,
+      el("label", { className: "cfg-field check wide" }, mirror,
+        el("div", {}, el("span", {}, "Also set in the VM environment"),
+          el("small", {}, "HTTP_PROXY, HTTPS_PROXY and NO_PROXY (and lower-case) for the VM, e.g. for apt and k3s; they appear under Environment.")))),
+    el("p", { className: "hint" }, "The daemon uses these for pulls and pushes. Colima also passes your Mac's proxy variables to the VM when it starts. Applies when the profile restarts."));
 }
 
 function mountsEl() {
@@ -240,6 +298,7 @@ function renderForm() {
     ...SECTIONS.map((s) =>
       el("div", { className: "card" }, el("h2", {}, s.title),
         s.custom === "mounts" ? mountsEl()
+          : s.custom === "proxy" ? proxyEl()
           : s.custom === "provision" ? provisionEl()
           : el("div", { className: "cfg-grid" }, ...s.fields.map(fieldEl))))
   );

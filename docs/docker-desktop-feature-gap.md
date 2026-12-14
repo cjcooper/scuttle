@@ -34,7 +34,7 @@ Status: ☐ not started · ◐ in progress · ☑ done · ✗ out of scope
 | Status | Feature | Docker Desktop | Scuttle today | Notes |
 |---|---|---|---|---|
 | ☑ | Kubernetes UI | One-click cluster, reset, context switcher | **Runtime ▸ Kubernetes**: Colima k3s start/stop/reset/delete; kubectl contexts with **Use** (confirms, warns on production-looking names) | Podman and Docker contexts: context switching only |
-| ☐ | Proxy settings | HTTP/HTTPS proxy for the engine | Only via `daemon.json` or the VM environment | |
+| ☑ | Proxy settings | HTTP/HTTPS proxy for the engine | Colima profile settings ▸ **Proxy**: daemon `proxies`, optionally mirrored into the VM environment | Colima only; Podman machines take proxies from their own config. No proxy injected into containers (`~/.docker/config.json` `proxies`) |
 | ☑ | Resource Saver (idle shutdown) | Stops the VM after N idle minutes | **Runtime ▸ When idle**: stop the VM after 5–60 minutes with no running containers and no build in progress | Off by default; VM-managing providers only |
 | ☑ | Notifications | Pull/build finished, container failed | Tasks finished in the background; containers that exit with an error or OOM | `tauri-plugin-notification`; a `docker events` watcher follows the selected engine |
 | ☐ | Auto-update | Built in | Homebrew only | Tauri updater plugin |

@@ -66,6 +66,7 @@ Scuttle was previously called **Container Desktop**. On first start it copies se
   - **Kubernetes**: enable, version, k3s args, API port.
   - **Network**: shared or bridged mode, reachable IP, gateway, DNS resolvers and DNS hosts.
   - **Mounts**, VM **environment**, **Docker daemon.json**, **provision scripts**, and SSH and port-forwarder options.
+  - **Proxy**: HTTP, HTTPS and no-proxy settings for the Docker daemon (`proxies` in daemon.json, used for pulls and pushes), optionally also set as `HTTP_PROXY`/`HTTPS_PROXY`/`NO_PROXY` in the VM environment.
   - Settings the form doesn't know about are kept when saving.
   - **New profile…** creates and starts a VM with the chosen settings. **Delete profile…** can optionally delete its container data too.
   - **Data** tab:
