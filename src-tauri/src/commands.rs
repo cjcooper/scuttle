@@ -329,7 +329,9 @@ pub async fn get_status(app: AppHandle) -> Result<Status> {
 
 #[tauri::command]
 pub async fn vm_action(app: AppHandle, action: VmAction, task_id: String) -> Result<()> {
-    run_vm_action(&app, action, &task_id).await
+    let result = run_vm_action(&app, action, &task_id).await;
+    crate::background::task_finished(&app, action.label(), &result);
+    result
 }
 
 #[tauri::command]
@@ -493,6 +495,7 @@ pub async fn build_image(app: AppHandle, request: BuildRequest, task_id: String)
         Ok(()) => sink("Build finished."),
         Err(e) => sink(&format!("Build failed: {e}")),
     }
+    crate::background::task_finished(&app, "Build", &result);
     result
 }
 
@@ -511,6 +514,7 @@ pub async fn pull_image(
     if let Err(e) = &result {
         sink(&format!("Pull failed: {e}"));
     }
+    crate::background::task_finished(&app, &format!("Pull of {}", image.trim()), &result);
     let image = image.trim().to_string();
     let profile = shown_profile(&image, aws_profile.as_deref()).map(str::to_string);
     let mut entry = history::Entry::new(
@@ -553,6 +557,7 @@ pub async fn push_image(
         Ok(()) => sink(&format!("Pushed {image}.")),
         Err(e) => sink(&format!("Push failed: {e}")),
     }
+    crate::background::task_finished(&app, &format!("Push of {image}"), &result);
     let profile = shown_profile(&image, aws_profile.as_deref()).map(str::to_string);
     let mut entry = history::Entry::new(
         history::Kind::Push,
@@ -747,6 +752,7 @@ pub async fn load_images(app: AppHandle, file: String, task_id: String) -> Resul
     if let Err(e) = &result {
         sink(&format!("Load failed: {e}"));
     }
+    crate::background::task_finished(&app, "Image load", &result);
     result
 }
 

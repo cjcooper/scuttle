@@ -48,6 +48,8 @@ pub struct Preferences {
     pub on_sleep: crate::sleep::SleepAction,
     /// Apply `on_sleep` only on battery.
     pub on_sleep_battery_only: bool,
+    /// Idle stop and notifications.
+    pub background: crate::background::BackgroundPrefs,
 }
 
 impl Default for Preferences {
@@ -60,6 +62,7 @@ impl Default for Preferences {
             start_provider_at_login: true,
             on_sleep: crate::sleep::SleepAction::None,
             on_sleep_battery_only: true,
+            background: Default::default(),
         }
     }
 }

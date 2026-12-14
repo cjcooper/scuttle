@@ -95,6 +95,31 @@
         <p class="hint" id="sleep-hint"></p>
       </div>
       <div class="card">
+        <h2>When idle, and notifications</h2>
+        <div class="row">
+          <label>Stop the VM after
+            <select id="idle-stop">
+              <option value="0">Never</option>
+              <option value="5">5 minutes</option>
+              <option value="10">10 minutes</option>
+              <option value="15">15 minutes</option>
+              <option value="30">30 minutes</option>
+              <option value="60">1 hour</option>
+            </select>
+          </label>
+          <span class="hint grow">with no running containers and no build in progress. Start it again from the menu bar or here.</span>
+        </div>
+        <div class="row">
+          <label class="check"><input type="checkbox" id="notify-tasks" /> Notify when a pull, push, build, load or VM action finishes while Scuttle is in the background</label>
+        </div>
+        <div class="row">
+          <label class="check"><input type="checkbox" id="notify-failures" /> Notify when a container exits with an error or runs out of memory</label>
+          <span class="grow"></span>
+          <button class="secondary small" id="notify-test" title="Send a sample notification; macOS asks for permission the first time">Test</button>
+        </div>
+        <p class="hint">Shell windows and <code>--rm</code> containers never notify.</p>
+      </div>
+      <div class="card">
         <h2>Profiles</h2>
         <table>
           <thead><tr><th>Name</th><th>State</th><th>Arch</th><th>CPUs</th><th>Memory</th><th>Disk</th><th>Runtime / Detail</th><th></th></tr></thead>

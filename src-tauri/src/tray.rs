@@ -467,11 +467,14 @@ fn truncate(s: &str, max: usize) -> String {
 
 /// Refresh the running-container list behind "Open Shell"; rebuilds the
 /// menu only when it changed.
-async fn refresh_containers(app: &AppHandle, engine_up: bool) {
+/// Returns how many containers are running, when the engine could be asked.
+async fn refresh_containers(app: &AppHandle, engine_up: bool) -> Option<usize> {
     let mut list: Vec<(String, String)> = Vec::new();
+    let mut known = false;
     if engine_up {
         if let Ok(docker) = app.state::<AppState>().docker().await {
             if let Ok(cs) = docker.containers().await {
+                known = true;
                 list = cs
                     .into_iter()
                     .filter(|c| c.state == "running")
@@ -481,6 +484,7 @@ async fn refresh_containers(app: &AppHandle, engine_up: bool) {
             }
         }
     }
+    let running = known.then_some(list.len());
     let changed = {
         let ts = app.state::<TrayState>();
         let mut cur = ts.containers.lock().unwrap();
@@ -491,6 +495,7 @@ async fn refresh_containers(app: &AppHandle, engine_up: bool) {
     if changed {
         rebuild(app);
     }
+    running
 }
 
 /// Poll the runtime periodically so the tray stays current even when the VM
@@ -500,11 +505,12 @@ pub fn spawn_status_poller(app: AppHandle) {
     tauri::async_runtime::spawn(async move {
         let power = app.state::<crate::power::Power>().inner().clone();
         loop {
-            let up = commands::refresh_status(&app)
-                .await
-                .map(|s| s.engine_version.is_some())
-                .unwrap_or(false);
-            refresh_containers(&app, up).await;
+            let status = commands::refresh_status(&app).await.ok();
+            let up = status.as_ref().is_some_and(|s| s.engine_version.is_some());
+            let running = refresh_containers(&app, up).await;
+            if let Some(status) = &status {
+                crate::background::check_idle(&app, status, running).await;
+            }
             refresh_stacks(&app).await;
             power.pause(poll_interval(&app)).await;
         }

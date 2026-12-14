@@ -1254,6 +1254,30 @@ call("sleep_policy_get", undefined, { quiet: true }).then((p) => renderSleepPoli
 // The hint names the selected provider.
 listen("status", () => { if (sleepPolicy) renderSleepPolicy(sleepPolicy); });
 
+// ------------------------------------------------------------ background
+
+function renderBackground(p) {
+  $("#idle-stop").value = String(p.idleStopMinutes);
+  if ($("#idle-stop").value === "") $("#idle-stop").append(el("option", { value: String(p.idleStopMinutes), selected: true }, `${p.idleStopMinutes} minutes`));
+  $("#notify-tasks").checked = p.notifyTasks;
+  $("#notify-failures").checked = p.notifyContainerFailures;
+}
+async function saveBackground() {
+  const prefs = {
+    idleStopMinutes: Number($("#idle-stop").value) || 0,
+    notifyTasks: $("#notify-tasks").checked,
+    notifyContainerFailures: $("#notify-failures").checked,
+  };
+  try {
+    renderBackground(await call("background_set", { prefs }));
+  } catch {
+    renderBackground(await call("background_get"));
+  }
+}
+for (const id of ["#idle-stop", "#notify-tasks", "#notify-failures"]) $(id).addEventListener("change", saveBackground);
+$("#notify-test").onclick = () => call("background_test_notification");
+call("background_get", undefined, { quiet: true }).then(renderBackground).catch(() => {});
+
 // ------------------------------------------------------- pinned toolbars
 
 // List toolbars stick right under the page header, whose height varies

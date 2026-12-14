@@ -2,6 +2,7 @@ mod about;
 mod app_icon;
 mod appearance;
 mod aws;
+mod background;
 mod colima_config;
 mod commands;
 mod compose;
@@ -74,6 +75,7 @@ pub fn run() {
             show_dashboard(app)
         }))
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(app_icon::init())
         .invoke_handler(tauri::generate_handler![
@@ -110,6 +112,9 @@ pub fn run() {
             commands::scout_available,
             commands::scan_image,
             commands::debug_shell,
+            background::background_get,
+            background::background_set,
+            background::background_test_notification,
             hub::hub_search,
             hub::hub_tags,
             commands::list_builds,
@@ -191,6 +196,7 @@ pub fn run() {
             app.manage(shell::ShellSessions::default());
             app.manage(stats::Stats::default());
             app.manage(sleep::SleepActions::default());
+            app.manage(background::Background::default());
             power::init(app.handle());
             app.manage(login::Launcher::new(app.handle())?);
             login::refresh(app.handle());
@@ -209,6 +215,7 @@ pub fn run() {
 
             tray::init(app.handle())?;
             tray::spawn_status_poller(app.handle().clone());
+            background::spawn_event_watcher(app.handle().clone());
             // Opened at login: stay in the menu bar and start the provider.
             // Otherwise show the dashboard (created hidden).
             if login::launched_at_login() {
