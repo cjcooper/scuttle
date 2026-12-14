@@ -61,7 +61,7 @@ fn ecr_parts(host: &str) -> Option<(String, String)> {
         .then(|| (account.into(), region.into()))
 }
 
-fn docker_config() -> Option<serde_json::Value> {
+pub(crate) fn docker_config() -> Option<serde_json::Value> {
     let dir = std::env::var_os("DOCKER_CONFIG")
         .map(PathBuf::from)
         .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".docker")))?;

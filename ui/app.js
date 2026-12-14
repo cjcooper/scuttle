@@ -182,6 +182,7 @@ function showTab(id) {
   view.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t.dataset.tab === id));
   view.querySelectorAll(".subview").forEach((v) => v.classList.toggle("active", v === target));
   if (id === "containers-run") updatePreview();
+  if (id === "images-registries") loadRegistries();
 }
 
 // ------------------------------------------------------------------ status
@@ -586,6 +587,74 @@ $("#push-form").onsubmit = async (e) => {
     toast(String(err), true);
   } finally {
     pushBusy(false);
+  }
+};
+
+// -------------------------------------------------------------- registries
+
+async function loadRegistries() {
+  let list = [];
+  try {
+    list = await call("registry_list", undefined, { quiet: true });
+  } catch (e) {
+    toast(String(e), true);
+  }
+  $("#registry-names").replaceChildren(...list.filter((r) => !r.managed).map((r) => el("option", { value: r.label === "Docker Hub" ? "" : r.server })));
+  $("#registries-body").replaceChildren(
+    ...(list.length
+      ? list.map((r) => {
+          const actions = [];
+          if (!r.managed) {
+            const out = el("button", { className: "small danger", title: `docker logout ${r.server}` }, "Sign out");
+            out.onclick = async () => {
+              if (!(await confirmAction(`Sign out of ${r.label}? Docker removes the stored credentials.`, "Sign out", "Sign out"))) return;
+              out.disabled = true;
+              try {
+                const msg = await call("registry_logout", { server: r.server });
+                logActivity(msg || `Signed out of ${r.label}`);
+                toast(`Signed out of ${r.label}`);
+              } finally {
+                loadRegistries();
+              }
+            };
+            const again = el("button", { className: "small secondary", title: "Fill the sign-in form for this registry" }, "Sign in again");
+            again.onclick = () => {
+              $("#login-server").value = r.label === "Docker Hub" ? "" : r.server;
+              $("#login-username").value = r.username ?? "";
+              $("#login-password").value = "";
+              $("#login-password").focus();
+            };
+            actions.push(again, out);
+          }
+          const creds = r.managed
+            ? `${r.helper} helper (signs in on its own)`
+            : r.helper ? `${r.helper} store` : "config.json (plain text)";
+          return el("tr", {},
+            el("td", { className: "mono", title: r.server }, r.label),
+            el("td", {}, r.username ?? ""),
+            el("td", {}, creds),
+            el("td", { className: "actions" }, ...actions));
+        })
+      : [el("tr", {}, el("td", { colSpan: 4, className: "empty" }, "No registries in ~/.docker/config.json yet"))])
+  );
+}
+
+$("#registries-refresh").onclick = loadRegistries;
+$("#login-form").onsubmit = async (e) => {
+  e.preventDefault();
+  const server = $("#login-server").value.trim();
+  const username = $("#login-username").value.trim();
+  const password = $("#login-password").value;
+  if (!username || !password) return toast("Enter a username and a password or token", true);
+  $("#login-submit").disabled = true;
+  try {
+    const msg = await call("registry_login", { server, username, password });
+    $("#login-password").value = "";
+    logActivity(`docker login ${server || "(Docker Hub)"}: ${msg || "ok"}`);
+    toast(`Signed in to ${server || "Docker Hub"}`);
+    loadRegistries();
+  } finally {
+    $("#login-submit").disabled = false;
   }
 };
 

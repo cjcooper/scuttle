@@ -13,6 +13,7 @@ mod menu;
 mod migrate;
 mod power;
 mod process;
+mod registry;
 mod runtime;
 mod shell;
 mod sleep;
@@ -95,6 +96,9 @@ pub fn run() {
             commands::pull_image,
             commands::push_image,
             commands::tag_image,
+            registry::registry_list,
+            registry::registry_login,
+            registry::registry_logout,
             commands::get_settings,
             commands::set_preferences,
             commands::sleep_policy_get,

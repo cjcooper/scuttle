@@ -14,7 +14,7 @@ Status: ☐ not started · ◐ in progress · ☑ done · ✗ out of scope
 | ◐ | **Container logs for every container** | Searchable, filterable log view with timestamps, from the container list | **Logs** on every container row, the Resources container page and compose stacks; windows stay open when the logs end | Still to do: search in the log window, timestamps toggle |
 | ☐ | **Container file browser** | Browse files inside a container; copy in and out (`docker cp`) | — | |
 | ☑ | **Image push and tag** | Push to a registry, add tags | **Push…** on each image: tag and/or push, with ECR profile and SSO handling; recorded in History | |
-| ☐ | **Registry sign-in** | `docker login` from the UI; Docker Hub sign-in | ECR via credential helpers and AWS SSO only | |
+| ☑ | **Registry sign-in** | `docker login` from the UI; Docker Hub sign-in | **Images ▸ Registries**: list, sign in (`--password-stdin`), sign out | Docker Hub *account* features (repos, Hub search) are separate, under Priority 2 |
 | ☐ | **Networks** | Not in the GUI either, as far as I know; worth having in an engine UI | — | List, create, remove, prune; show attached containers |
 
 ## Priority 2: images and builds

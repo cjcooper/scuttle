@@ -105,6 +105,7 @@
         <div class="tabs" data-group="images">
           <button class="tab active" data-tab="images-local">Local</button>
           <button class="tab" data-tab="images-build">Build</button>
+          <button class="tab" data-tab="images-registries">Registries</button>
         </div>
       </header>
 
@@ -145,6 +146,38 @@
             <thead><tr><th><input type="checkbox" id="images-all" /></th><th>Repository</th><th>Tag</th><th>ID</th><th>Size</th><th>Created</th><th>In use</th><th></th></tr></thead>
             <tbody id="images-body"></tbody>
           </table>
+        </div>
+      </div>
+
+      <div class="subview" id="images-registries">
+        <form class="card form" id="login-form" autocomplete="off">
+          <h2>Sign in</h2>
+          <div class="row">
+            <label class="grow">Registry <span class="hint">(blank for Docker Hub)</span>
+              <input id="login-server" class="mono" placeholder="ghcr.io" list="registry-names" />
+            </label>
+            <label class="grow">Username
+              <input id="login-username" autocomplete="off" />
+            </label>
+            <label class="grow">Password or access token
+              <input id="login-password" type="password" autocomplete="off" />
+            </label>
+          </div>
+          <div class="row">
+            <span class="hint grow">Runs <code>docker login --password-stdin</code>; the secret goes to docker's credential store, not to Scuttle.</span>
+            <button type="submit" id="login-submit">Sign in</button>
+          </div>
+        </form>
+        <div class="card">
+          <div class="row sticky-bar">
+            <h2 class="grow">Registries</h2>
+            <button id="registries-refresh" class="ghost" title="Refresh">↻</button>
+          </div>
+          <table>
+            <thead><tr><th>Registry</th><th>User</th><th>Credentials</th><th></th></tr></thead>
+            <tbody id="registries-body"></tbody>
+          </table>
+          <datalist id="registry-names"></datalist>
         </div>
       </div>
 
