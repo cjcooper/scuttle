@@ -624,6 +624,11 @@ pub async fn create_builder(
 }
 
 #[tauri::command]
+pub async fn use_builder(state: State<'_, AppState>, name: String) -> Result<()> {
+    state.docker().await?.use_builder(name.trim()).await
+}
+
+#[tauri::command]
 pub async fn remove_builder(state: State<'_, AppState>, name: String) -> Result<()> {
     state.docker().await?.remove_builder(&name).await
 }

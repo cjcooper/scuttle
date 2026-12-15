@@ -136,6 +136,7 @@ pub fn run() {
             commands::list_builders,
             commands::create_builder,
             commands::remove_builder,
+            commands::use_builder,
             commands::save_images,
             commands::load_images,
             commands::commit_container,

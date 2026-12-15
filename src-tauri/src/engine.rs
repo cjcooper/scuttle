@@ -293,7 +293,9 @@ pub struct BuildRequest {
     pub no_cache: bool,
     #[serde(default)]
     pub pull: bool,
-    /// A `docker buildx` builder; none (or `default`) builds on the engine.
+    /// A `docker buildx` builder, such as the engine's own (`default`, or the
+    /// context's name). None runs plain `docker build`, which uses buildx's
+    /// current builder.
     #[serde(default)]
     pub builder: Option<String>,
     /// Push the result instead of loading it into the engine's image store.
@@ -381,6 +383,7 @@ pub fn parse_build_records(out: &str) -> Result<Vec<BuildRecord>> {
 /// Builder names buildx accepts for `create --name`.
 fn valid_builder_name(name: &str) -> bool {
     !name.is_empty()
+        && !name.starts_with('-')
         && name
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
@@ -890,7 +893,7 @@ impl Docker {
     }
 
     pub async fn build(&self, req: &BuildRequest, sink: LineSink) -> Result<()> {
-        let builder = non_empty(&req.builder).filter(|b| *b != "default");
+        let builder = non_empty(&req.builder);
         let mut args: Vec<String> = if builder.is_some() || req.push {
             vec!["buildx".into(), "build".into(), "--progress=plain".into()]
         } else {
@@ -1016,6 +1019,17 @@ impl Docker {
         args.push("--bootstrap");
         sink(&format!("$ docker {}", args.join(" ")));
         process::stream(self.command(&args)?, sink).await
+    }
+
+    /// `docker buildx use`: the builder `docker build` uses on this engine
+    /// (keyed by `DOCKER_HOST`, or by the context with `--context`).
+    pub async fn use_builder(&self, name: &str) -> Result<()> {
+        if !valid_builder_name(name) {
+            return Err(AppError::msg("not a builder name"));
+        }
+        self.run(&["buildx", "use", name], process::QUICK)
+            .await
+            .map(|_| ())
     }
 
     pub async fn remove_builder(&self, name: &str) -> Result<()> {
@@ -1506,6 +1520,7 @@ mod tests {
         assert!(valid_builder_name("multi-arch_1.0"));
         assert!(!valid_builder_name("bad name"));
         assert!(!valid_builder_name(""));
+        assert!(!valid_builder_name("-x"));
     }
 
     #[test]

@@ -95,16 +95,43 @@ async function loadBuilders() {
   fillBuilderChoices();
 }
 
-/** Builders a build can use: on this engine and reachable. */
-const usableBuilders = () => builders.filter((b) => !b.error && b.name !== "default" && b.driver !== "docker");
+/** The builder that is the engine itself: buildx names it after the
+ *  context, or `default` when Scuttle reaches the engine via DOCKER_HOST. */
+const engineBuilder = () => (status?.providerId === "docker-context" ? status.profile : "default");
+
+/** Builders a build can use: reachable, and either the engine's own or one
+ *  that isn't another engine (docker-driver builders are other contexts). */
+const usableBuilders = () => builders.filter((b) => !b.error && (b.name === engineBuilder() || b.driver !== "docker"));
+
+async function useBuilder(b) {
+  const where = status?.providerId === "docker-context"
+    ? `every docker build on the ${status.profile} context, in your terminal too`
+    : "builds Scuttle runs on this engine (terminal builds aren't affected unless they use the same DOCKER_HOST)";
+  const what = b.name === engineBuilder() ? "the engine's own builder" : `builder ${b.name}`;
+  if (!(await confirmAction(`Make ${what} the default for ${where}?`, "Default builder", "Use"))) return;
+  try {
+    await call("use_builder", { name: b.name });
+    toast(`Builds now use ${b.name === engineBuilder() ? "this engine" : b.name} by default`);
+    $("#build-builder").dataset.touched = "";
+  } finally {
+    loadBuilders();
+  }
+}
 
 function renderBuilders() {
   $("#builders-body").replaceChildren(
     ...builders.map((b) => {
       const node = b.nodes?.[0] ?? {};
       const status = b.error ? "error" : (node.status || "unknown");
-      const name = b.name === "default" ? el("span", {}, "default ", el("span", { className: "hint" }, "(this engine)")) : b.name;
+      const name = el("span", {}, b.name,
+        b.name === engineBuilder() ? el("span", { className: "hint" }, " (this engine)") : "",
+        b.current ? el("span", { className: "badge running builder-default", title: "docker build uses it when no builder is named" }, "default") : "");
       const actions = [];
+      if (!b.current && usableBuilders().includes(b)) {
+        const use = el("button", { className: "small secondary", title: `docker buildx use ${b.name}` }, "Use");
+        use.onclick = () => useBuilder(b);
+        actions.push(use);
+      }
       if (BUILDER_DRIVERS_REMOVABLE.has(b.driver)) {
         const rm = el("button", { className: "small danger", title: `docker buildx rm ${b.name}` }, "Remove");
         rm.onclick = async () => {
@@ -130,14 +157,21 @@ function renderBuilders() {
   );
 }
 
-/** The Build form's builder menu. */
+/** The Build form's builder menu: the engine's builder by name (so a
+ *  different default never takes over), then the others. Starts on the
+ *  default builder until the user picks one. */
 function fillBuilderChoices() {
   const sel = $("#build-builder");
-  const keep = sel.value;
-  sel.replaceChildren(el("option", { value: "" }, "This engine"),
-    ...usableBuilders().map((b) => el("option", { value: b.name }, `${b.name} (${b.driver})`)));
-  sel.value = [...sel.options].some((o) => o.value === keep) ? keep : "";
+  const usable = usableBuilders();
+  if (!usable.length) return; // keep the plain "This engine" (docker build)
+  const keep = sel.dataset.touched ? sel.value : (usable.find((b) => b.current)?.name ?? engineBuilder());
+  const engine = engineBuilder();
+  sel.replaceChildren(
+    el("option", { value: engine }, "This engine"),
+    ...usable.filter((b) => b.name !== engine).map((b) => el("option", { value: b.name }, `${b.name} (${b.driver})`)));
+  sel.value = [...sel.options].some((o) => o.value === keep) ? keep : engine;
 }
+$("#build-builder").addEventListener("change", (e) => (e.target.dataset.touched = "1"));
 
 function refreshBuilderChoices() {
   if (engineUp()) loadBuilders();

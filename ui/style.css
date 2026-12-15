@@ -258,6 +258,7 @@ td.actions button { margin-left: 4px; }
 
 .badge { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 11px; background: var(--border); }
 .badge.running { background: color-mix(in srgb, var(--ok) 25%, transparent); }
+.badge.builder-default { margin-left: 6px; }
 .badge.stopped, .badge.exited { background: color-mix(in srgb, var(--danger) 20%, transparent); }
 
 .status-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
