@@ -628,11 +628,35 @@ pub async fn remove_builder(state: State<'_, AppState>, name: String) -> Result<
     state.docker().await?.remove_builder(&name).await
 }
 
-/// A debug shell for a running container whose image may have no shell:
-/// see [`engine::debug_run_request`].
+/// A debug shell for a container whose image may have no shell. A running
+/// one is joined by a busybox container ([`engine::debug_run_request`]); a
+/// stopped one is snapshotted with `docker container commit` and the
+/// snapshot run with busybox tools mounted
+/// ([`engine::debug_snapshot_request`]). The window removes its container,
+/// and the snapshot, when it closes.
 #[tauri::command]
-pub fn debug_shell(app: AppHandle, container: String, name: Option<String>) -> Result<()> {
-    let request = engine::debug_run_request(container.trim());
+pub async fn debug_shell(app: AppHandle, container: String, name: Option<String>) -> Result<()> {
+    let container = container.trim().to_string();
+    let label = name
+        .filter(|n| !n.trim().is_empty())
+        .unwrap_or_else(|| container.clone());
+    let docker = app.state::<AppState>().docker().await?;
+    let (mut request, snapshot) = if docker.is_running(&container).await? {
+        (engine::debug_run_request(&container), None)
+    } else {
+        docker.prepare_debug_tools().await?;
+        let image = engine::debug_snapshot_image(&container);
+        docker
+            .commit(&container, &image, "Scuttle debug snapshot")
+            .await?;
+        (engine::debug_snapshot_request(&image, &label), Some(image))
+    };
+    let ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or_default();
+    let throwaway_name = format!("scuttle-debug-{ms}");
+    request.name = Some(throwaway_name.clone());
     let args = engine::run_args(&request)?;
     let mut entry = history::Entry::new(
         history::Kind::Shell,
@@ -644,10 +668,9 @@ pub fn debug_shell(app: AppHandle, container: String, name: Option<String>) -> R
                 .join(" ")
         ),
     );
-    entry.image = Some(engine::DEBUG_IMAGE.into());
+    entry.image = Some(request.image.clone());
     history::record(&app, entry);
-    let label = name.filter(|n| !n.trim().is_empty()).unwrap_or(container);
-    shell::open(
+    shell::open_with(
         &app,
         ShellTarget::Command {
             title: format!("{label} (debug)"),
@@ -657,6 +680,10 @@ pub fn debug_shell(app: AppHandle, container: String, name: Option<String>) -> R
             logs: false,
         },
         None,
+        Some(shell::Throwaway {
+            container: throwaway_name,
+            image: snapshot,
+        }),
     )
 }
 
@@ -1224,6 +1251,24 @@ mod tests {
         // Odd characters never reach the script.
         let args = engine::run_args(&engine::debug_run_request("a'b;rm")).unwrap();
         assert!(args.last().unwrap().contains("debug:abrm "));
+    }
+
+    #[test]
+    fn debug_snapshot_request() {
+        let image = engine::debug_snapshot_image("3F2a/b");
+        assert_eq!(image, "scuttle-debug:3f2ab");
+        let args = engine::run_args(&engine::debug_snapshot_request(&image, "web'1")).unwrap();
+        let line = args.join(" ");
+        assert!(line.contains("--rm") && line.contains("-it"), "{line}");
+        assert!(
+            line.contains("--entrypoint /.scuttle-debug/busybox --user 0:0 --volume scuttle-debug-tools:/.scuttle-debug:ro"),
+            "{line}"
+        );
+        assert!(line.contains("scuttle-debug:3f2ab sh -c"), "{line}");
+        let script = args.last().unwrap();
+        assert!(script.contains(":/.scuttle-debug/bin\""), "{script}");
+        assert!(script.contains("debug:web1 "), "{script}");
+        assert!(script.ends_with("exec /.scuttle-debug/busybox sh"));
     }
 
     #[test]

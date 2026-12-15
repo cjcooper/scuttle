@@ -124,6 +124,16 @@ struct Session {
     title: String,
     generation: u64,
     conn: Option<Connection>,
+    throwaway: Option<Throwaway>,
+}
+
+/// What a plain command's window removes when it closes (and before it
+/// reconnects): a named `--rm` container, as killing the CLI of `docker run
+/// -it` leaves it running, and an image made just for the session.
+#[derive(Debug, Clone)]
+pub struct Throwaway {
+    pub container: String,
+    pub image: Option<String>,
 }
 
 #[derive(Default)]
@@ -135,11 +145,28 @@ pub struct ShellSessions {
 impl ShellSessions {
     /// The window closed: end its session.
     pub fn stop(&self, app: &AppHandle, label: &str) {
-        let session = self.sessions.lock().unwrap().remove(label);
-        if let Some(name) = session.and_then(|s| s.conn).and_then(disconnect) {
-            let app = app.clone();
-            tauri::async_runtime::spawn(async move { remove_container(&app, &name).await });
+        let Some(mut session) = self.sessions.lock().unwrap().remove(label) else {
+            return;
+        };
+        let container = session.conn.take().and_then(disconnect);
+        let throwaway = session.throwaway.take();
+        if container.is_none() && throwaway.is_none() {
+            return;
         }
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move {
+            if let Some(name) = &container {
+                remove_container(&app, name).await;
+            }
+            if let Some(t) = throwaway {
+                remove_container(&app, &t.container).await;
+                if let Some(image) = t.image {
+                    if let Ok(docker) = app.state::<AppState>().docker().await {
+                        let _ = docker.remove_images(&[image], false).await;
+                    }
+                }
+            }
+        });
     }
 }
 
@@ -159,6 +186,16 @@ async fn remove_container(app: &AppHandle, name: &str) {
 /// Open a new shell window for `target`. `options` defaults to the saved
 /// "Shell as" preferences.
 pub fn open(app: &AppHandle, target: ShellTarget, options: Option<ShellOptions>) -> Result<()> {
+    open_with(app, target, options, None)
+}
+
+/// [`open`], removing `throwaway` when the window closes.
+pub fn open_with(
+    app: &AppHandle,
+    target: ShellTarget,
+    options: Option<ShellOptions>,
+    throwaway: Option<Throwaway>,
+) -> Result<()> {
     let sessions = app.state::<ShellSessions>();
     let options = options.unwrap_or_else(|| {
         let prefs = app.state::<AppState>().preferences();
@@ -189,6 +226,7 @@ pub fn open(app: &AppHandle, target: ShellTarget, options: Option<ShellOptions>)
             title: title.clone(),
             generation: 0,
             conn: None,
+            throwaway,
         },
     );
     WebviewWindowBuilder::new(
@@ -308,7 +346,7 @@ pub async fn start(
 
     let sessions = app.state::<ShellSessions>();
     let requested = options.clone();
-    let (target, options, title, generation, old) = {
+    let (target, options, title, generation, old, throwaway) = {
         let mut map = sessions.sessions.lock().unwrap();
         let s = map
             .get_mut(&label)
@@ -323,6 +361,7 @@ pub async fn start(
             s.title.clone(),
             s.generation,
             s.conn.take(),
+            s.throwaway.as_ref().map(|t| t.container.clone()),
         )
     };
     if let Some(o) = &requested {
@@ -333,6 +372,12 @@ pub async fn start(
     // case it reuses the same name.
     if let Some(name) = old.and_then(disconnect) {
         remove_container(&app, &name).await;
+    }
+    // A named throwaway from the last run would clash with the new one.
+    if let Some(name) = throwaway {
+        if generation > 1 {
+            remove_container(&app, &name).await;
+        }
     }
 
     // ECR runs: docker needs AWS_PROFILE (and maybe a login) to pull.

@@ -476,6 +476,44 @@ impl Docker {
         .map(|_| ())
     }
 
+    /// Whether `container` is running.
+    pub async fn is_running(&self, container: &str) -> Result<bool> {
+        let out = self
+            .run(
+                &[
+                    "container",
+                    "inspect",
+                    "--format",
+                    "{{.State.Running}}",
+                    container,
+                ],
+                process::QUICK,
+            )
+            .await?;
+        Ok(out.trim() == "true")
+    }
+
+    /// Fill the debug tools volume from busybox (pulling it if needed), once.
+    pub async fn prepare_debug_tools(&self) -> Result<()> {
+        let mount = format!("{DEBUG_TOOLS_VOLUME}:/t");
+        self.run(
+            &[
+                "container",
+                "run",
+                "--rm",
+                "--volume",
+                &mount,
+                DEBUG_IMAGE,
+                "sh",
+                "-c",
+                DEBUG_TOOLS_SCRIPT,
+            ],
+            Duration::from_secs(300),
+        )
+        .await
+        .map(|_| ())
+    }
+
     async fn run(&self, args: &[&str], timeout: Duration) -> Result<String> {
         process::output(self.command(args)?, timeout).await
     }
@@ -1169,6 +1207,62 @@ pub fn debug_run_request(container: &str) -> RunRequest {
             // target runs as another user.
             "--cap-add".into(),
             "SYS_PTRACE".into(),
+        ],
+        interactive: true,
+        remove: true,
+        ..Default::default()
+    }
+}
+
+/// Volume holding a static busybox and its applets (`bin/`), mounted into
+/// snapshots of stopped containers that have no shell of their own.
+pub const DEBUG_TOOLS_VOLUME: &str = "scuttle-debug-tools";
+/// Where the tools volume is mounted in a debug snapshot.
+const DEBUG_TOOLS_DIR: &str = "/.scuttle-debug";
+
+/// Fills [`DEBUG_TOOLS_VOLUME`] (mounted at `/t`) from the busybox image,
+/// once. The applet links are relative so they work wherever it's mounted.
+const DEBUG_TOOLS_SCRIPT: &str = "test -x /t/bin/sh && exit 0; \
+cp /bin/busybox /t/busybox && mkdir -p /t/bin && \
+for a in $(/t/busybox --list); do ln -sf ../busybox \"/t/bin/$a\"; done";
+
+/// The image name for a stopped container's debug snapshot.
+pub fn debug_snapshot_image(container: &str) -> String {
+    let id: String = container
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric())
+        .map(|c| c.to_ascii_lowercase())
+        .take(32)
+        .collect();
+    format!("scuttle-debug:{id}")
+}
+
+/// A throwaway run of `snapshot` (a commit of a stopped container) with the
+/// busybox tools mounted read-only and on `PATH` after the image's own, as
+/// root, starting in the image's working directory.
+pub fn debug_snapshot_request(snapshot: &str, name: &str) -> RunRequest {
+    let name: String = name
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '-'))
+        .collect();
+    let script = [
+        format!("echo 'Debug shell for {name} (stopped): a snapshot of its filesystem, with busybox tools.'"),
+        "echo 'Changes here are thrown away when the window closes; the container is not changed.'".into(),
+        format!("export PATH=\"${{PATH:-/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin}}:{DEBUG_TOOLS_DIR}/bin\""),
+        format!(r"export PS1='debug:{name} \w # '"),
+        format!("exec {DEBUG_TOOLS_DIR}/busybox sh"),
+    ]
+    .join("; ");
+    RunRequest {
+        image: snapshot.into(),
+        command: vec!["sh".into(), "-c".into(), script],
+        extra_args: vec![
+            "--entrypoint".into(),
+            format!("{DEBUG_TOOLS_DIR}/busybox"),
+            "--user".into(),
+            "0:0".into(),
+            "--volume".into(),
+            format!("{DEBUG_TOOLS_VOLUME}:{DEBUG_TOOLS_DIR}:ro"),
         ],
         interactive: true,
         remove: true,
