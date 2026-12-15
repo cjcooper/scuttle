@@ -416,6 +416,7 @@ pub fn container_logs(app: AppHandle, id: String, name: Option<String>) -> Resul
             .to_vec(),
         cwd: None,
         env: Vec::new(),
+        logs: true,
     };
     crate::shell::open(&app, target, None)
 }

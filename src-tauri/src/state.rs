@@ -50,6 +50,8 @@ pub struct Preferences {
     pub on_sleep_battery_only: bool,
     /// Idle stop and notifications.
     pub background: crate::background::BackgroundPrefs,
+    /// Log windows show a timestamp on each line (`--timestamps`).
+    pub log_timestamps: bool,
 }
 
 impl Default for Preferences {
@@ -63,6 +65,7 @@ impl Default for Preferences {
             on_sleep: crate::sleep::SleepAction::None,
             on_sleep_battery_only: true,
             background: Default::default(),
+            log_timestamps: false,
         }
     }
 }

@@ -325,6 +325,7 @@ body.shell-app { display: flex; flex-direction: column; height: 100vh; grid-temp
 .shell-command { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .shell-tools { display: flex; align-items: center; gap: 6px; flex: none; }
 .shell-tools .segmented { width: 220px; }
+.shell-tools button.toggle.active { background: var(--accent); color: var(--accent-text); }
 .shell-tools .dd, .shell-tools input { min-width: 0; width: 140px; padding: 3px 6px; }
 .shell-tools .dd { padding: 0; }
 .shell-tools .dd-button { padding: 3px 6px 3px 8px; }

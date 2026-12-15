@@ -229,6 +229,7 @@ pub async fn start_container(app: &AppHandle, request: &RunRequest) -> Result<Op
         let options = ShellOptions {
             user: request.user.clone(),
             shell: app.state::<AppState>().preferences().shell,
+            timestamps: false,
         };
         let target = ShellTarget::Run {
             request: request.clone(),
@@ -593,6 +594,7 @@ pub fn open_build_record(app: AppHandle, id: String, name: String, view: String)
         args: ["buildx", "history", &view, &id].map(String::from).to_vec(),
         cwd: None,
         env: Vec::new(),
+        logs: false,
     };
     shell::open(&app, target, None)
 }
@@ -652,6 +654,7 @@ pub fn debug_shell(app: AppHandle, container: String, name: Option<String>) -> R
             args,
             cwd: None,
             env: Vec::new(),
+            logs: false,
         },
         None,
     )
@@ -705,6 +708,7 @@ pub fn scan_image(app: AppHandle, image: String, tool: String) -> Result<()> {
         args: scan_args(image, &tool)?,
         cwd: None,
         env: Vec::new(),
+        logs: false,
     };
     shell::open(&app, target, None)
 }

@@ -46,6 +46,9 @@ pub enum ShellTarget {
         args: Vec<String>,
         cwd: Option<String>,
         env: Vec<(String, String)>,
+        /// A `logs` command, which takes `--timestamps` (appended to `args`).
+        #[serde(default)]
+        logs: bool,
     },
 }
 
@@ -71,6 +74,9 @@ pub struct ShellOptions {
     pub user: String,
     /// `"auto"` or a shell path.
     pub shell: String,
+    /// Log windows: show a timestamp on each line.
+    #[serde(default)]
+    pub timestamps: bool,
 }
 
 /// Output events, sent to the owning window under its label.
@@ -159,6 +165,7 @@ pub fn open(app: &AppHandle, target: ShellTarget, options: Option<ShellOptions>)
         ShellOptions {
             user: prefs.user_spec(),
             shell: prefs.shell,
+            timestamps: prefs.log_timestamps,
         }
     });
     let id = sessions.next_id.fetch_add(1, Ordering::Relaxed) + 1;
@@ -202,11 +209,16 @@ pub fn open(app: &AppHandle, target: ShellTarget, options: Option<ShellOptions>)
 }
 
 /// A user/shell picked in a shell window becomes the default for new ones
-/// (and the tray's Shell User menu).
-fn remember_options(app: &AppHandle, o: &ShellOptions) {
+/// (and the tray's Shell User menu); a log window's timestamps choice, the
+/// default for new log windows.
+fn remember_options(app: &AppHandle, o: &ShellOptions, logs: bool) {
     let state = app.state::<AppState>();
     let _ = state.update_settings(|s| {
         let p = &mut s.preferences;
+        if logs {
+            p.log_timestamps = o.timestamps;
+            return;
+        }
         match o.user.as_str() {
             u @ ("" | "root" | "host") => p.shell_user = u.to_string(),
             custom => {
@@ -230,7 +242,13 @@ fn docker_args(
             engine::exec_args(container, &options.user, &options.shell)?,
             None,
         )),
-        ShellTarget::Command { args, .. } => Ok((args.clone(), None)),
+        ShellTarget::Command { args, logs, .. } => {
+            let mut args = args.clone();
+            if *logs && options.timestamps {
+                args.push("--timestamps".into());
+            }
+            Ok((args, None))
+        }
         ShellTarget::Run {
             request,
             shell_entrypoint,
@@ -308,7 +326,8 @@ pub async fn start(
         )
     };
     if let Some(o) = &requested {
-        remember_options(&app, o);
+        let logs = matches!(target, ShellTarget::Command { logs: true, .. });
+        remember_options(&app, o, logs);
     }
     // Finish removing the previous container before starting a new one, in
     // case it reuses the same name.
@@ -595,6 +614,7 @@ mod tests {
         let opts = ShellOptions {
             user: "root".into(),
             shell: "/bin/bash".into(),
+            timestamps: false,
         };
         let (args, cleanup) = docker_args(&target, &opts).unwrap();
         let name = cleanup.expect("throwaway run gets a name");
@@ -622,6 +642,7 @@ mod tests {
         let opts = ShellOptions {
             user: "root".into(),
             shell: "auto".into(),
+            timestamps: false,
         };
         let (args, _) = docker_args(&target, &opts).unwrap();
         let pty = native_pty_system()
@@ -664,9 +685,36 @@ mod tests {
         let opts = ShellOptions {
             user: "".into(),
             shell: "/bin/sh".into(),
+            timestamps: false,
         };
         let (args, cleanup) = docker_args(&target, &opts).unwrap();
         assert_eq!(args.join(" "), "container exec -it web /bin/sh");
         assert!(cleanup.is_none());
+    }
+
+    #[test]
+    fn log_windows_add_timestamps() {
+        let target = |logs| ShellTarget::Command {
+            title: "web logs".into(),
+            args: ["container", "logs", "--follow", "--tail", "300", "web"]
+                .map(String::from)
+                .to_vec(),
+            cwd: None,
+            env: Vec::new(),
+            logs,
+        };
+        let opts = |timestamps| ShellOptions {
+            user: "root".into(),
+            shell: "auto".into(),
+            timestamps,
+        };
+        let line = |logs, ts| docker_args(&target(logs), &opts(ts)).unwrap().0.join(" ");
+        assert_eq!(
+            line(true, true),
+            "container logs --follow --tail 300 web --timestamps"
+        );
+        assert_eq!(line(true, false), "container logs --follow --tail 300 web");
+        // Other commands never get the flag.
+        assert_eq!(line(false, true), "container logs --follow --tail 300 web");
     }
 }

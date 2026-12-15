@@ -469,6 +469,7 @@ pub fn compose_logs(app: AppHandle, id: String) -> Result<()> {
         args: stack.args(&["logs", "-f", "--tail", "300"]),
         cwd: Some(stack.directory.clone()),
         env: stack.environment(),
+        logs: true,
     };
     crate::shell::open(&app, target, None)
 }

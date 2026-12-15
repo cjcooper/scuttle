@@ -71,6 +71,11 @@ function renderOptions() {
   // A plain command (e.g. compose logs) has no user to switch.
   $("#user-seg").hidden = t?.kind === "command";
   $("#pop-out").hidden = false;
+  // Log windows can show when each line was logged.
+  const ts = $("#timestamps");
+  ts.hidden = !(t?.kind === "command" && t.logs);
+  ts.classList.toggle("active", !!options.timestamps);
+  ts.setAttribute("aria-pressed", String(!!options.timestamps));
 }
 
 function userLabel(u) {
@@ -122,7 +127,9 @@ async function connect(newOptions) {
   // the backend kills it, and that exit must not close the window.
   generation = -1;
   pending = [];
-  if (newOptions) {
+  if (newOptions && session?.target?.kind === "command") {
+    term.write(`\x1b[2mRestarting…\x1b[0m\r\n`);
+  } else if (newOptions) {
     term.write(`\x1b[2mReconnecting as ${userLabel(newOptions.user)}…\x1b[0m\r\n`);
   }
   try {
@@ -164,6 +171,7 @@ $("#custom-user").addEventListener("keydown", (e) => {
 });
 $("#shell-select").onchange = (e) => connect({ ...options, shell: e.target.value });
 $("#reconnect").onclick = () => connect(options);
+$("#timestamps").onclick = () => connect({ ...options, timestamps: !options.timestamps });
 $("#pop-out").onclick = () => invoke("shell_pop_out").catch((e) => ended(String(e)));
 
 /** Output for the current connection. */
