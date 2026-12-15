@@ -156,7 +156,8 @@
         <h2>Troubleshoot</h2>
         <div class="row">
           <button class="secondary" id="diag-open" title="Versions, engine and VM state, config and recent logs, in one report to review">Collect diagnostics…</button>
-          <span class="hint grow">For a bug report. To reset a Colima profile or remove its data, use the profile's <b>Data</b> tab (Profiles ▸ Settings).</span>
+          <button class="secondary" id="reset-open" title="Put Scuttle's own settings back to their defaults">Reset Scuttle…</button>
+          <span class="hint grow">Diagnostics are for a bug report. To reset a Colima profile or remove its data, use the profile's <b>Data</b> tab (Profiles ▸ Settings).</span>
         </div>
       </div>
       <div class="card">
@@ -760,6 +761,28 @@
       <div class="modal-body">
         <p class="hint">Home folder paths are shown as <code>~</code> and <code>env:</code> values in colima.yaml are hidden. Read it through before sharing: logs can still contain names, hosts or other details.</p>
         <pre class="log" id="diag-text"></pre>
+      </div>
+    </dialog>
+
+    <dialog class="modal compact" id="reset-dialog">
+      <header class="modal-head">
+        <h1>Reset Scuttle</h1>
+        <div class="toolbar">
+          <button class="ghost close" id="reset-close" title="Close (Esc)">✕</button>
+        </div>
+      </header>
+      <div class="modal-body">
+        <form class="card form" id="reset-form">
+          <p class="hint">Puts Scuttle's preferences back to their defaults: terminal app, shell user and shell, sleep and idle actions, notifications, and log timestamps. It also forgets run presets and the AWS profile picked for each ECR registry. VMs, containers, images, volumes and Colima or Podman settings are not touched, and the selected profile stays selected.</p>
+          <label class="check"><input type="checkbox" id="reset-history" /> Clear the command history</label>
+          <label class="check"><input type="checkbox" id="reset-stacks" /> Forget registered compose stacks (their files are kept)</label>
+          <label class="check"><input type="checkbox" id="reset-login" /> Turn off Open at login</label>
+          <div class="row">
+            <span class="grow"></span>
+            <button type="button" class="secondary" id="reset-cancel">Cancel</button>
+            <button type="submit" class="danger" id="reset-submit">Reset</button>
+          </div>
+        </form>
       </div>
     </dialog>
 

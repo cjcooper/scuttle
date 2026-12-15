@@ -1309,6 +1309,34 @@ $("#diag-save").onclick = async () => {
   }
 };
 
+// ------------------------------------------------------------ reset
+
+const resetDialog = $("#reset-dialog");
+$("#reset-open").onclick = () => {
+  $("#reset-form").reset();
+  resetDialog.showModal();
+};
+$("#reset-close").onclick = $("#reset-cancel").onclick = () => resetDialog.close();
+$("#reset-form").onsubmit = async (e) => {
+  e.preventDefault();
+  const options = {
+    history: $("#reset-history").checked,
+    composeStacks: $("#reset-stacks").checked,
+    loginItem: $("#reset-login").checked,
+  };
+  $("#reset-submit").disabled = true;
+  try {
+    await call("factory_reset", { options });
+    // The sidebar width is the only thing the page keeps itself.
+    try { localStorage.clear(); } catch {}
+    location.reload();
+  } catch {
+    // call showed the error.
+  } finally {
+    $("#reset-submit").disabled = false;
+  }
+};
+
 // ------------------------------------------------------- pinned toolbars
 
 // List toolbars stick right under the page header, whose height varies

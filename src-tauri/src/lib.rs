@@ -20,6 +20,7 @@ mod models;
 mod power;
 mod process;
 mod registry;
+mod reset;
 mod runtime;
 mod shell;
 mod sleep;
@@ -188,6 +189,7 @@ pub fn run() {
             shell::shell_input,
             shell::shell_resize,
             shell::shell_pop_out,
+            reset::factory_reset,
             stats::stats_poll,
             stats::container_inspect,
             stats::container_logs,
