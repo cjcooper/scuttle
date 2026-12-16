@@ -646,7 +646,7 @@ pub async fn debug_shell(app: AppHandle, container: String, name: Option<String>
         .filter(|n| !n.trim().is_empty())
         .unwrap_or_else(|| container.clone());
     let docker = app.state::<AppState>().docker().await?;
-    let (mut request, snapshot) = if docker.is_running(&container).await? {
+    let (request, snapshot) = if docker.is_running(&container).await? {
         (engine::debug_run_request(&container), None)
     } else {
         docker.prepare_debug_tools().await?;
@@ -654,8 +654,37 @@ pub async fn debug_shell(app: AppHandle, container: String, name: Option<String>
         docker
             .commit(&container, &image, "Scuttle debug snapshot")
             .await?;
-        (engine::debug_snapshot_request(&image, &label), Some(image))
+        (
+            engine::debug_snapshot_request(&image, &label, false),
+            Some(image),
+        )
     };
+    open_debug(&app, request, &label, snapshot)
+}
+
+/// Debug an image as it is: a throwaway container of it, as root, with
+/// busybox tools mounted ([`engine::debug_snapshot_request`]). For images
+/// without a shell, or to look around before running it for real.
+#[tauri::command]
+pub async fn debug_image(app: AppHandle, image: String) -> Result<()> {
+    let image = image.trim().to_string();
+    if image.is_empty() || image.starts_with('-') {
+        return Err(crate::error::AppError::msg("choose an image"));
+    }
+    let docker = app.state::<AppState>().docker().await?;
+    docker.prepare_debug_tools().await?;
+    let request = engine::debug_snapshot_request(&image, &image, true);
+    open_debug(&app, request, &image, None)
+}
+
+/// Name a debug run, record it, and open its window, which removes the
+/// container (and `snapshot`) when it closes.
+fn open_debug(
+    app: &AppHandle,
+    mut request: RunRequest,
+    label: &str,
+    snapshot: Option<String>,
+) -> Result<()> {
     let ms = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_millis())
@@ -673,10 +702,11 @@ pub async fn debug_shell(app: AppHandle, container: String, name: Option<String>
                 .join(" ")
         ),
     );
-    entry.image = Some(request.image.clone());
-    history::record(&app, entry);
+    // A snapshot is gone once the window closes: nothing to reopen.
+    entry.image = snapshot.is_none().then(|| request.image.clone());
+    history::record(app, entry);
     shell::open_with(
-        &app,
+        app,
         ShellTarget::Command {
             title: format!("{label} (debug)"),
             args,
@@ -729,6 +759,129 @@ fn scan_args(image: &str, tool: &str) -> Result<Vec<String>> {
         }),
         _ => Err(crate::error::AppError::msg("unknown scanner")),
     }
+}
+
+/// One package in an image's SBOM.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Package {
+    pub name: String,
+    pub version: String,
+    /// Ecosystem from the package URL (`apk`, `deb`, `npm`, `pypi`…), or the
+    /// component type.
+    pub kind: String,
+    pub licenses: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Sbom {
+    pub packages: Vec<Package>,
+    /// The CycloneDX document, for saving.
+    pub document: String,
+}
+
+/// Packages from a CycloneDX SBOM, sorted by kind then name.
+fn parse_cyclonedx(doc: &serde_json::Value) -> Vec<Package> {
+    let text = |v: &serde_json::Value, k: &str| {
+        v.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string()
+    };
+    let mut out: Vec<Package> = doc
+        .get("components")
+        .and_then(|c| c.as_array())
+        .into_iter()
+        .flatten()
+        .filter(|c| text(c, "type") != "operating-system")
+        .map(|c| {
+            let purl = text(c, "purl");
+            let kind = purl
+                .strip_prefix("pkg:")
+                .and_then(|p| p.split('/').next())
+                .map(str::to_string)
+                .unwrap_or_else(|| text(c, "type"));
+            let licenses = c
+                .get("licenses")
+                .and_then(|l| l.as_array())
+                .into_iter()
+                .flatten()
+                .filter_map(|l| match l.get("license") {
+                    Some(lic) => {
+                        let id = text(lic, "id");
+                        Some(if id.is_empty() { text(lic, "name") } else { id })
+                    }
+                    None => l.get("expression")?.as_str().map(str::to_string),
+                })
+                .filter(|s| !s.is_empty())
+                .collect();
+            Package {
+                name: text(c, "name"),
+                version: text(c, "version"),
+                kind,
+                licenses,
+            }
+        })
+        .filter(|p| !p.name.is_empty())
+        .collect();
+    out.sort_by(|a, b| (&a.kind, &a.name, &a.version).cmp(&(&b.kind, &b.name, &b.version)));
+    out.dedup();
+    out
+}
+
+/// The docker arguments for a Trivy CycloneDX SBOM of `image` on stdout.
+/// No vulnerability scan, so no database download.
+fn trivy_sbom_args(image: &str) -> Result<Vec<String>> {
+    engine::run_args(&RunRequest {
+        image: TRIVY_IMAGE.into(),
+        volumes: vec![
+            "/var/run/docker.sock:/var/run/docker.sock".into(),
+            format!("{TRIVY_CACHE_VOLUME}:/root/.cache"),
+        ],
+        command: ["image", "--quiet", "--format", "cyclonedx", image]
+            .map(String::from)
+            .to_vec(),
+        remove: true,
+        ..Default::default()
+    })
+}
+
+/// An image's packages (SBOM), from Trivy in a throwaway container.
+#[tauri::command]
+pub async fn image_packages(state: State<'_, AppState>, image: String) -> Result<Sbom> {
+    let image = image.trim();
+    if image.is_empty() || image.starts_with('-') {
+        return Err(crate::error::AppError::msg("choose an image"));
+    }
+    let docker = state.docker().await?;
+    let args = trivy_sbom_args(image)?;
+    let argv: Vec<&str> = args.iter().map(String::as_str).collect();
+    let cmd = docker.cli(&argv)?;
+    let document = crate::process::output(cmd, std::time::Duration::from_secs(900)).await?;
+    let doc: serde_json::Value = serde_json::from_str(document.trim())
+        .map_err(|e| crate::error::AppError::msg(format!("Trivy's SBOM could not be read: {e}")))?;
+    Ok(Sbom {
+        packages: parse_cyclonedx(&doc),
+        document,
+    })
+}
+
+/// `docker scout recommendations IMAGE`: newer or smaller base images, in a
+/// window. Needs the Scout plugin and a Docker sign-in.
+#[tauri::command]
+pub fn base_image_advice(app: AppHandle, image: String) -> Result<()> {
+    let image = image.trim();
+    if image.is_empty() || image.starts_with('-') {
+        return Err(crate::error::AppError::msg("choose an image"));
+    }
+    let target = ShellTarget::Command {
+        title: format!("{image} base image"),
+        args: ["scout", "recommendations", image]
+            .map(String::from)
+            .to_vec(),
+        cwd: None,
+        env: Vec::new(),
+        logs: false,
+    };
+    shell::open(&app, target, None)
 }
 
 /// Scan an image for known vulnerabilities, in a window that stays open.
@@ -1289,12 +1442,48 @@ mod tests {
             "{line}"
         );
         assert!(line.contains("--rm") && line.contains("-it"));
-        assert!(line.contains("busybox:latest sh -c"));
+        assert!(line.contains("alpine:latest sh -c"));
         let script = args.last().unwrap();
         assert!(script.contains("cd /proc/1/root"));
         // Odd characters never reach the script.
         let args = engine::run_args(&engine::debug_run_request("a'b;rm")).unwrap();
         assert!(args.last().unwrap().contains("debug:abrm "));
+    }
+
+    #[test]
+    fn cyclonedx_packages() {
+        let doc = serde_json::json!({
+            "bomFormat": "CycloneDX",
+            "components": [
+                {"type": "operating-system", "name": "alpine", "version": "3.20.3"},
+                {"type": "library", "name": "musl", "version": "1.2.5-r0", "purl": "pkg:apk/alpine/musl@1.2.5-r0?arch=aarch64",
+                 "licenses": [{"license": {"id": "MIT"}}]},
+                {"type": "library", "name": "express", "version": "4.21.0", "purl": "pkg:npm/express@4.21.0",
+                 "licenses": [{"expression": "MIT OR Apache-2.0"}]},
+                {"type": "library", "name": "busybox", "version": "1.36.1-r29", "purl": "pkg:apk/alpine/busybox@1.36.1-r29",
+                 "licenses": [{"license": {"name": "GPL-2.0-only"}}]},
+                {"type": "application", "name": "app.jar"}
+            ]
+        });
+        let p = parse_cyclonedx(&doc);
+        let names: Vec<_> = p.iter().map(|p| format!("{}:{}", p.kind, p.name)).collect();
+        assert_eq!(
+            names,
+            [
+                "apk:busybox",
+                "apk:musl",
+                "application:app.jar",
+                "npm:express"
+            ]
+        );
+        assert_eq!(p[0].licenses, ["GPL-2.0-only"]);
+        assert_eq!(p[3].licenses, ["MIT OR Apache-2.0"]);
+        let args = trivy_sbom_args("redis:7").unwrap().join(" ");
+        assert!(args.contains("--rm") && !args.contains("-it"), "{args}");
+        assert!(
+            args.ends_with("aquasec/trivy:latest image --quiet --format cyclonedx redis:7"),
+            "{args}"
+        );
     }
 
     #[test]
@@ -1308,7 +1497,8 @@ mod tests {
     fn debug_snapshot_request() {
         let image = engine::debug_snapshot_image("3F2a/b");
         assert_eq!(image, "scuttle-debug:3f2ab");
-        let args = engine::run_args(&engine::debug_snapshot_request(&image, "web'1")).unwrap();
+        let args =
+            engine::run_args(&engine::debug_snapshot_request(&image, "web'1", false)).unwrap();
         let line = args.join(" ");
         assert!(line.contains("--rm") && line.contains("-it"), "{line}");
         assert!(

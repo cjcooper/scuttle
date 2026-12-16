@@ -721,7 +721,10 @@
       <header class="modal-head">
         <h1 id="image-title">Image</h1>
         <div class="toolbar">
+          <button class="secondary small" id="image-debug" title="A throwaway container of this image, as root, with busybox tools; the image isn't changed">Debug</button>
+          <button class="secondary small" id="image-packages" title="Every package in the image (SBOM), from Trivy">Packages</button>
           <button class="secondary small" id="image-scan" title="Known vulnerabilities, with Docker Scout or Trivy">Scan</button>
+          <button class="secondary small" id="image-advice" hidden title="docker scout recommendations: newer or smaller base images">Base image advice</button>
           <button class="secondary small" id="image-save" title="docker image save, to a .tar">Save…</button>
           <button class="ghost close" id="image-close" title="Close (Esc)">✕</button>
         </div>
@@ -738,6 +741,28 @@
             <tbody id="image-layers"></tbody>
           </table>
           <p class="hint" id="image-layers-foot"></p>
+        </div>
+      </div>
+    </dialog>
+
+    <dialog class="modal" id="packages-dialog">
+      <header class="modal-head">
+        <h1 id="packages-title">Packages</h1>
+        <div class="toolbar">
+          <button class="secondary small" id="packages-save" disabled title="Save the CycloneDX SBOM as JSON">Save SBOM…</button>
+          <button class="ghost close" id="packages-close" title="Close (Esc)">✕</button>
+        </div>
+      </header>
+      <div class="modal-body">
+        <div class="card">
+          <div class="row sticky-bar">
+            <input type="search" class="grow" id="packages-filter" placeholder="Filter by name, version, type or license…" />
+          </div>
+          <p class="hint" id="packages-status"></p>
+          <table class="packages">
+            <thead><tr><th>Name</th><th>Version</th><th>Type</th><th>License</th></tr></thead>
+            <tbody id="packages-body"></tbody>
+          </table>
         </div>
       </div>
     </dialog>

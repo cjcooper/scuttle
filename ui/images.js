@@ -21,6 +21,7 @@ async function openImage(i) {
   $("#image-layers").replaceChildren();
   $("#image-layers-foot").textContent = "";
   imageDialog.showModal();
+  scoutAvailable().then((ok) => ($("#image-advice").hidden = !ok));
   try {
     const details = await invoke("image_details", { image: i.id });
     if (imageShown?.ref !== ref) return;
@@ -92,26 +93,45 @@ $("#image-save").onclick = () => {
 
 // ------------------------------------------------------------------- scan
 
+/** The shown image by name, or by ID when it's untagged. */
+function shownImage() {
+  const i = imageShown.item;
+  return i.repository !== "<none>" && i.tag !== "<none>" ? imageShown.ref : i.id;
+}
+
+let scoutKnown = null;
+/** Whether the Scout plugin is installed; a "no" is asked again next time
+ *  (the engine may just have been down). */
+async function scoutAvailable() {
+  if (scoutKnown) return true;
+  scoutKnown = await call("scout_available", {}, { quiet: true }).catch(() => false);
+  return scoutKnown;
+}
+
+/** Asked once per session: Trivy runs as a container with the engine's socket. */
+let trivyAgreed = false;
+async function agreeTrivy(why, title, okLabel) {
+  if (trivyAgreed) return true;
+  trivyAgreed = await confirmAction(
+    `${why}\n\nThis pulls aquasec/trivy from Docker Hub the first time, mounts the engine's socket into it so it can read the image, ` +
+    "and keeps its data in the volume scuttle-trivy-cache.",
+    title, okLabel);
+  return trivyAgreed;
+}
+
 /**
  * Scan with Docker Scout when its CLI plugin is installed, otherwise offer
  * Trivy in a throwaway container. Results open in a window.
  */
 $("#image-scan").onclick = async () => {
   if (!imageShown) return;
-  const i = imageShown.item;
-  const image = i.repository !== "<none>" && i.tag !== "<none>" ? imageShown.ref : i.id;
+  const image = shownImage();
   const btn = $("#image-scan");
   btn.disabled = true;
   try {
-    const scout = await call("scout_available", {}, { quiet: true }).catch(() => false);
     let tool = "scout";
-    if (!scout) {
-      const ok = await confirmAction(
-        "Docker Scout isn't installed, so Scuttle can scan with Trivy in a throwaway container instead.\n\n" +
-        "This pulls aquasec/trivy from Docker Hub the first time, mounts the engine's socket into it so it can read the image, " +
-        "and keeps its vulnerability database in the volume scuttle-trivy-cache.",
-        "Scan with Trivy", "Scan");
-      if (!ok) return;
+    if (!(await scoutAvailable())) {
+      if (!(await agreeTrivy("Docker Scout isn't installed, so Scuttle can scan with Trivy in a throwaway container instead.", "Scan with Trivy", "Scan"))) return;
       tool = "trivy";
     }
     await call("scan_image", { image, tool });
@@ -119,6 +139,76 @@ $("#image-scan").onclick = async () => {
     // call showed the error.
   } finally {
     btn.disabled = false;
+  }
+};
+
+$("#image-advice").onclick = () => imageShown && call("base_image_advice", { image: shownImage() });
+
+$("#image-debug").onclick = async () => {
+  if (!imageShown) return;
+  const btn = $("#image-debug");
+  btn.disabled = true;
+  try {
+    await call("debug_image", { image: shownImage() });
+  } catch {
+    // call showed the error.
+  } finally {
+    btn.disabled = false;
+  }
+};
+
+// ------------------------------------------------------------- packages
+
+const packagesDialog = $("#packages-dialog");
+let sbom = null;
+
+$("#image-packages").onclick = async () => {
+  if (!imageShown) return;
+  const image = shownImage();
+  if (!(await agreeTrivy("Scuttle lists the image's packages with Trivy, in a throwaway container.", "List packages", "List"))) return;
+  sbom = null;
+  $("#packages-title").textContent = `Packages in ${imageShown.ref}`;
+  $("#packages-status").textContent = "Reading the image with Trivy… (the first run pulls Trivy)";
+  $("#packages-body").replaceChildren();
+  $("#packages-save").disabled = true;
+  $("#packages-filter").value = "";
+  packagesDialog.showModal();
+  try {
+    const result = await invoke("image_packages", { image });
+    if (!packagesDialog.open) return;
+    sbom = { image, ...result };
+    renderPackages();
+    $("#packages-save").disabled = false;
+  } catch (e) {
+    $("#packages-status").textContent = String(e);
+  }
+};
+
+function renderPackages() {
+  if (!sbom) return;
+  const q = $("#packages-filter").value.trim().toLowerCase();
+  const rows = sbom.packages.filter((p) => !q || `${p.name} ${p.version} ${p.kind} ${p.licenses.join(" ")}`.toLowerCase().includes(q));
+  const kinds = new Set(sbom.packages.map((p) => p.kind));
+  $("#packages-status").textContent = `${sbom.packages.length} packages (${[...kinds].join(", ") || "none"})` + (q ? ` · ${rows.length} shown` : "");
+  $("#packages-body").replaceChildren(...rows.map((p) =>
+    el("tr", {},
+      el("td", { className: "mono" }, p.name),
+      el("td", { className: "mono" }, p.version || "—"),
+      el("td", {}, p.kind),
+      el("td", {}, p.licenses.join(", ") || "—"))));
+}
+
+$("#packages-filter").oninput = renderPackages;
+$("#packages-close").onclick = () => packagesDialog.close();
+$("#packages-save").onclick = async () => {
+  if (!sbom) return;
+  const file = await dialog.save({ title: "Save SBOM", defaultPath: `${fileStem(sbom.image)}.cdx.json`, filters: [{ name: "CycloneDX JSON", extensions: ["json"] }] });
+  if (!file) return;
+  try {
+    await call("diagnostics_save", { file, report: sbom.document });
+    toast(`Saved to ${file}`);
+  } catch {
+    // call showed the error.
   }
 };
 

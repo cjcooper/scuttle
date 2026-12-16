@@ -506,7 +506,7 @@ impl Docker {
                 "--rm",
                 "--volume",
                 &mount,
-                DEBUG_IMAGE,
+                DEBUG_TOOLS_IMAGE,
                 "sh",
                 "-c",
                 DEBUG_TOOLS_SCRIPT,
@@ -1188,7 +1188,12 @@ pub struct RunRequest {
 }
 
 /// The toolbox image for debug shells.
-pub const DEBUG_IMAGE: &str = "busybox:latest";
+/// The toolbox that joins a running container: Alpine, so `apk add` can
+/// bring in anything busybox lacks (strace, curl, tcpdump…).
+pub const DEBUG_IMAGE: &str = "alpine:latest";
+/// Source of the static busybox mounted into snapshots and images (Alpine's
+/// busybox needs musl, so it wouldn't run in most other images).
+pub const DEBUG_TOOLS_IMAGE: &str = "busybox:latest";
 
 /// A throwaway toolbox container that shares `container`'s processes and
 /// network, with a shell in its filesystem (`/proc/1/root`). Works when the
@@ -1202,8 +1207,8 @@ pub fn debug_run_request(container: &str) -> RunRequest {
         .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '-'))
         .collect();
     let script = [
-        format!("echo 'Debug shell for {name}: busybox tools, sharing its processes and network.'"),
-        "echo 'Its filesystem is at /proc/1/root, where you start; / is the toolbox.'".into(),
+        format!("echo 'Debug shell for {name}: an Alpine toolbox sharing its processes and network.'"),
+        "echo 'Its filesystem is at /proc/1/root, where you start; / is the toolbox (apk add installs more tools).'".into(),
         "cd /proc/1/root 2>/dev/null || echo 'Cannot open /proc/1/root; try ps, then ls /proc/PID/root.'".into(),
         format!(r"export PS1='debug:{name} \w # '"),
         "exec sh".into(),
@@ -1251,17 +1256,26 @@ pub fn debug_snapshot_image(container: &str) -> String {
     format!("scuttle-debug:{id}")
 }
 
-/// A throwaway run of `snapshot` (a commit of a stopped container) with the
-/// busybox tools mounted read-only and on `PATH` after the image's own, as
-/// root, starting in the image's working directory.
-pub fn debug_snapshot_request(snapshot: &str, name: &str) -> RunRequest {
+/// A throwaway run of `snapshot` (a commit of a stopped container, or with
+/// `from_image` an image as it is) with the busybox tools mounted read-only
+/// and on `PATH` after the image's own, as root, starting in the image's
+/// working directory.
+pub fn debug_snapshot_request(snapshot: &str, name: &str, from_image: bool) -> RunRequest {
     let name: String = name
         .chars()
         .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '-'))
         .collect();
     let script = [
-        format!("echo 'Debug shell for {name} (stopped): a snapshot of its filesystem, with busybox tools.'"),
-        "echo 'Changes here are thrown away when the window closes; the container is not changed.'".into(),
+        if from_image {
+            format!("echo 'Debug shell for image {name}: a throwaway container with busybox tools.'")
+        } else {
+            format!("echo 'Debug shell for {name} (stopped): a snapshot of its filesystem, with busybox tools.'")
+        },
+        if from_image {
+            "echo 'Changes here are thrown away when the window closes; the image is not changed.'".into()
+        } else {
+            "echo 'Changes here are thrown away when the window closes; the container is not changed.'".into()
+        },
         format!("export PATH=\"${{PATH:-/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin}}:{DEBUG_TOOLS_DIR}/bin\""),
         format!(r"export PS1='debug:{name} \w # '"),
         format!("exec {DEBUG_TOOLS_DIR}/busybox sh"),
