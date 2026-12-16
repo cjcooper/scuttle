@@ -110,6 +110,7 @@ cargo tauri dev         # run in development
 cargo tauri build       # produce a .app / .dmg bundle
 cargo test              # unit tests
 cargo test -- --ignored --nocapture   # live smoke test against local Colima
+../tools/check-ui.sh    # syntax-check each page's scripts together (shared globals)
 ```
 
 The UI is plain HTML, CSS and JS in `ui/`. It uses Tauri's global API, so there is no Node build step.

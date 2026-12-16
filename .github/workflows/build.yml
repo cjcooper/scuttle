@@ -53,6 +53,10 @@ jobs:
         working-directory: src-tauri
         run: cargo test
 
+      - name: Check UI scripts
+        if: runner.os != 'Windows'
+        run: tools/check-ui.sh
+
       - name: Build bundles
         run: cargo tauri build
         env:

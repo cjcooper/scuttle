@@ -112,13 +112,13 @@ function volumeActions(v) {
 }
 
 const TAR_FILTER = [{ name: "Volume export", extensions: ["tar.gz", "tgz"] }];
-const shortName = (name) => (/^[0-9a-f]{64}$/.test(name) ? name.slice(0, 12) : name);
+const volumeName = (name) => (/^[0-9a-f]{64}$/.test(name) ? name.slice(0, 12) : name);
 
 async function exportVolume(v) {
   const stamp = new Date().toISOString().slice(0, 10);
-  const file = await dialog.save({ title: `Export ${shortName(v.name)}`, defaultPath: `${shortName(v.name)}-${stamp}.tar.gz`, filters: TAR_FILTER });
+  const file = await dialog.save({ title: `Export ${volumeName(v.name)}`, defaultPath: `${volumeName(v.name)}-${stamp}.tar.gz`, filters: TAR_FILTER });
   if (!file) return;
-  if (inUse(v)) toast(`Exporting ${shortName(v.name)} while containers use it; stop them first for a consistent copy.`);
+  if (inUse(v)) toast(`Exporting ${volumeName(v.name)} while containers use it; stop them first for a consistent copy.`);
   logActivity(`Exporting volume ${v.name} to ${file}…`);
   try {
     await call("export_volume", { name: v.name, file });
@@ -134,20 +134,20 @@ async function exportVolume(v) {
  * the choice of replacing its files or merging into them.
  */
 async function importVolume(name, ask) {
-  const file = await dialog.open({ title: `Import into ${shortName(name)}`, filters: TAR_FILTER });
+  const file = await dialog.open({ title: `Import into ${volumeName(name)}`, filters: TAR_FILTER });
   if (!file) return;
   let replace = false;
   if (ask) {
     replace = await confirmAction(
-      `Replace everything in ${shortName(name)} with the contents of ${baseFile(file)}?\n\nChoose Merge to keep existing files (files in the export overwrite ones with the same path).`,
+      `Replace everything in ${volumeName(name)} with the contents of ${baseFile(file)}?\n\nChoose Merge to keep existing files (files in the export overwrite ones with the same path).`,
       "Import volume", "Replace");
-    if (!replace && !(await confirmAction(`Merge ${baseFile(file)} into ${shortName(name)}?`, "Import volume", "Merge"))) return;
+    if (!replace && !(await confirmAction(`Merge ${baseFile(file)} into ${volumeName(name)}?`, "Import volume", "Merge"))) return;
   }
   logActivity(`Importing ${file} into volume ${name}…`);
   try {
     await call("import_volume", { name, file, replace });
     logActivity(`Imported ${file} into volume ${name}`);
-    toast(`Imported into ${shortName(name)}`);
+    toast(`Imported into ${volumeName(name)}`);
   } catch {
     // call showed the error.
   } finally {
@@ -158,7 +158,7 @@ const baseFile = (p) => p.split(/[\\/]/).pop();
 
 /** Swap the Clone… button for a name field. */
 function showClone(v, button) {
-  const input = el("input", { value: `${shortName(v.name)}-copy`, placeholder: "New volume name" });
+  const input = el("input", { value: `${volumeName(v.name)}-copy`, placeholder: "New volume name" });
   const go = el("button", { className: "small" }, "Clone");
   const cancel = el("button", { className: "small ghost" }, "Cancel");
   const box = el("span", { className: "row" }, input, go, cancel);
