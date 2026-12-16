@@ -17,6 +17,7 @@ mod login;
 mod menu;
 mod migrate;
 mod models;
+mod oci;
 mod power;
 mod process;
 mod registry;
@@ -135,6 +136,7 @@ pub fn run() {
             background::background_test_notification,
             hub::hub_search,
             hub::hub_tags,
+            oci::registry_tags,
             commands::list_builds,
             commands::remove_builds,
             commands::open_build_record,

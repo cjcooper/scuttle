@@ -195,7 +195,7 @@
             <div class="row">
               <input class="grow" id="pull-image" placeholder="registry/repository:tag" list="image-names" />
               <button type="submit" id="pull-submit">Pull</button>
-              <button type="button" class="secondary" id="hub-open" title="Search Docker Hub and browse a repository's tags">Search Hub…</button>
+              <button type="button" class="secondary" id="hub-open" title="Search Docker Hub, or browse a repository's tags on any registry">Find images…</button>
             </div>
           <div class="row aws-row" id="pull-aws" hidden>
             <label>AWS profile
@@ -772,14 +772,14 @@
 
     <dialog class="modal" id="hub-dialog">
       <header class="modal-head">
-        <h1>Docker Hub</h1>
+        <h1>Find images</h1>
         <div class="toolbar">
           <button class="ghost close" id="hub-close" title="Close (Esc)">✕</button>
         </div>
       </header>
       <div class="modal-body">
         <form class="card row" id="hub-form" autocomplete="off">
-          <input type="search" class="grow" id="hub-term" placeholder="Search Docker Hub, or enter a repository such as library/redis" />
+          <input type="search" class="grow" id="hub-term" placeholder="Search Docker Hub, or enter a repository: library/redis, ghcr.io/org/app, an ECR address…" />
           <button type="submit" id="hub-search">Search</button>
         </form>
         <div class="card" id="hub-results-card">

@@ -69,7 +69,7 @@ pub(crate) fn docker_config() -> Option<serde_json::Value> {
 }
 
 /// The credential helper docker uses for `host` (credHelpers, else credsStore).
-fn helper_in(config: &serde_json::Value, host: &str) -> Option<String> {
+pub(crate) fn helper_in(config: &serde_json::Value, host: &str) -> Option<String> {
     config["credHelpers"][host]
         .as_str()
         .or_else(|| config["credsStore"].as_str())

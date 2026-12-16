@@ -637,6 +637,7 @@ table.layers tr.empty-layer td { color: var(--muted); }
 .run-menu-wrap { position: relative; }
 .dd-menu.run-menu { position: absolute; right: 0; bottom: calc(100% + 6px); min-width: 230px; }
 table.packages td { font-size: 12px; }
+#hub-repo { text-transform: none; letter-spacing: 0; }
 .model-serve { margin-top: 10px; align-items: center; }
 .model-serve input { width: 90px; min-width: 0; margin-left: 6px; }
 .model-serve code { margin: 0; }
