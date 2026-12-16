@@ -429,21 +429,19 @@
       </div>
 
       <div class="subview" id="containers-run">
-        <div class="card">
-          <h2>Paste a docker run command</h2>
-          <div class="row">
-            <input class="grow mono" id="paste-command" placeholder="docker container run -it --rm --user root --entrypoint /bin/bash image:tag" />
-            <button type="button" id="paste-parse" class="secondary">Fill form</button>
-          </div>
-        </div>
-        <form class="card form" id="run-form">
-          <div class="row">
+        <form class="card form run-form" id="run-form" autocomplete="off">
+          <div class="row run-top">
             <label class="grow">Image
-              <input id="run-image" required list="image-names" placeholder="registry/repository:tag" />
+              <input id="run-image" class="run-image" required list="image-names" placeholder="nginx, postgres:16, or paste a docker run command" />
             </label>
-            <label>Name
-              <input id="run-name" placeholder="(random)" />
+            <label id="run-preset-wrap" hidden>Start from
+              <select id="run-preset" title="Fill the form from a saved preset"></select>
             </label>
+          </div>
+          <div class="row run-paste" id="run-paste" hidden>
+            <input class="grow mono" id="paste-command" placeholder="docker run -it --rm -p 8080:80 nginx" />
+            <button type="button" id="paste-parse" class="secondary small">Fill form</button>
+            <button type="button" id="paste-cancel" class="ghost small">Cancel</button>
           </div>
           <div class="row aws-row" id="run-aws" hidden>
             <label>AWS profile
@@ -452,66 +450,90 @@
             <button type="button" class="secondary small" id="run-aws-sso" title="aws sso login --profile …">Sign in (SSO)</button>
             <span class="hint" id="run-aws-hint"></span>
           </div>
-          <div class="row">
-            <label>User
-              <select id="run-user-mode">
-                <option value="">Image default</option>
-                <option value="root">root</option>
-                <option value="host">My user (uid:gid)</option>
-                <option value="custom">Custom…</option>
-              </select>
-            </label>
-            <label id="run-user-custom-wrap" hidden>Custom user
-              <input id="run-user-custom" placeholder="www-data or 1000:1000" />
-            </label>
-            <label>Entrypoint
-              <input id="run-entrypoint" placeholder="/bin/bash" list="shells" />
-            </label>
-            <label class="grow">Command <span class="hint">(shell-style words)</span>
-              <input id="run-command" class="mono" />
-            </label>
+          <div class="run-suggest" id="run-suggest" hidden></div>
+
+          <div class="row run-mode-row">
+            <div class="segmented run-mode" id="run-mode" role="radiogroup" aria-label="How to run">
+              <button type="button" data-mode="interactive" role="radio" title="docker run -it, in a terminal window">Open a shell</button>
+              <button type="button" data-mode="detached" role="radio" title="docker run -d">Run in background</button>
+            </div>
+            <span class="hint" id="run-mode-hint"></span>
           </div>
-          <div class="row">
-            <label class="grow">Ports <span class="hint">(one per line, host:container)</span>
-              <textarea id="run-ports" rows="2" placeholder="8080:80"></textarea>
-            </label>
-            <label class="grow">Environment <span class="hint">(KEY=VALUE per line)</span>
-              <textarea id="run-env" rows="2"></textarea>
-            </label>
-            <label class="grow">Volumes <span class="hint">(host:container per line)</span>
-              <textarea id="run-volumes" rows="2"></textarea>
-            </label>
+
+          <div class="run-lists">
+            <div class="kv-list" id="run-ports-list"></div>
+            <div class="kv-list" id="run-env-list"></div>
+            <div class="kv-list" id="run-volumes-list"></div>
           </div>
-          <div class="row">
-            <label>Working dir <input id="run-workdir" /></label>
-            <label>Platform <input id="run-platform" list="platforms" /></label>
-            <label>Network <input id="run-network" placeholder="bridge" /></label>
-            <label class="grow">Extra args <span class="hint">(raw)</span>
-              <input id="run-extra" class="mono" placeholder="--privileged --init" />
-            </label>
+          <div class="row run-add">
+            <button type="button" class="ghost small" id="run-add-port" title="Publish a container port on your Mac (-p)">+ Port</button>
+            <button type="button" class="ghost small" id="run-add-env" title="Set an environment variable (-e)">+ Variable</button>
+            <button type="button" class="ghost small" id="run-add-volume" title="Share a folder or volume with the container (-v)">+ Folder</button>
           </div>
-          <div class="row">
-            <label class="check"><input type="radio" name="run-mode" value="interactive" checked /> Interactive (shell window)</label>
-            <label class="check"><input type="radio" name="run-mode" value="detached" /> Detached</label>
-            <label class="check"><input type="checkbox" id="run-rm" checked /> Remove when stopped (--rm)</label>
+
+          <details class="run-more" id="run-more">
+            <summary>More options <span class="hint" id="run-more-count"></span></summary>
+            <div class="run-more-body">
+              <div class="row">
+                <label class="grow">Name
+                  <input id="run-name" placeholder="(random)" />
+                </label>
+                <label>Run as
+                  <select id="run-user-mode">
+                    <option value="">Image default</option>
+                    <option value="root">root</option>
+                    <option value="host">My user (uid:gid)</option>
+                    <option value="custom">Custom…</option>
+                  </select>
+                </label>
+                <label id="run-user-custom-wrap" hidden>Custom user
+                  <input id="run-user-custom" placeholder="www-data or 1000:1000" />
+                </label>
+              </div>
+              <div class="row">
+                <label>Entrypoint
+                  <input id="run-entrypoint" placeholder="(image default)" list="shells" />
+                </label>
+                <label class="grow">Command
+                  <input id="run-command" class="mono" placeholder="(image default), e.g. npm start" title="Words are split like a shell does; quote ones with spaces" />
+                </label>
+              </div>
+              <div class="row">
+                <label>Working folder <input id="run-workdir" placeholder="(image default)" /></label>
+                <label>Platform <input id="run-platform" list="platforms" placeholder="(this Mac's)" /></label>
+                <label>Network <input id="run-network" placeholder="bridge" /></label>
+              </div>
+              <div class="row">
+                <label class="grow">Extra arguments
+                  <input id="run-extra" class="mono" placeholder="--privileged --init" title="Passed to docker run as written" />
+                </label>
+              </div>
+              <label class="check"><input type="checkbox" id="run-rm" /> Remove the container when it stops (--rm)</label>
+            </div>
+          </details>
+
+          <div class="row run-preset-save" id="run-preset-save" hidden>
+            <input class="grow" id="preset-name" placeholder="Preset name" />
+            <button type="button" id="preset-save" class="secondary small">Save preset</button>
+            <button type="button" id="preset-cancel" class="ghost small">Cancel</button>
           </div>
-          <pre class="log preview" id="run-preview"></pre>
-          <div class="row actions sticky-actions">
-            <input id="preset-name" placeholder="Preset name" />
-            <button type="button" id="preset-save" class="secondary">Save preset</button>
-            <span class="grow"></span>
-            <button type="button" id="run-copy" class="ghost">Copy command</button>
-            <button type="button" id="run-pull" class="secondary" title="Pull the image without running it">Pull image</button>
+
+          <div class="row run-foot sticky-actions">
+            <code class="run-preview grow" id="run-preview" title="The docker command this runs"></code>
+            <button type="button" id="run-copy" class="ghost small" title="Copy the command">Copy</button>
+            <span class="run-menu-wrap">
+              <button type="button" id="run-menu" class="secondary" title="More actions" aria-haspopup="menu">⋯</button>
+              <div class="dd-menu run-menu" id="run-menu-list" role="menu" hidden>
+                <div class="dd-item" role="menuitem" data-action="pull">Pull image</div>
+                <div class="dd-item" role="menuitem" data-action="save">Save as preset…</div>
+                <div class="dd-item" role="menuitem" data-action="paste">Paste a docker run command…</div>
+                <div class="dd-item" role="menuitem" data-action="delete" id="run-menu-delete" hidden>Delete preset</div>
+                <div class="dd-item" role="menuitem" data-action="clear">Clear the form</div>
+              </div>
+            </span>
             <button type="submit" id="run-submit">Run</button>
           </div>
         </form>
-        <div class="card">
-          <h2>Presets</h2>
-          <table>
-            <thead><tr><th>Name</th><th>Command</th><th></th></tr></thead>
-            <tbody id="presets-body"></tbody>
-          </table>
-        </div>
       </div>
     </section>
 

@@ -745,6 +745,45 @@ pub fn scan_image(app: AppHandle, image: String, tool: String) -> Result<()> {
     shell::open(&app, target, None)
 }
 
+/// The ports an image declares (`EXPOSE`), such as `80/tcp`, in order.
+fn exposed_ports(inspect: &serde_json::Value) -> Vec<String> {
+    let mut ports: Vec<(u16, String)> = inspect
+        .pointer("/Config/ExposedPorts")
+        .and_then(|p| p.as_object())
+        .map(|m| {
+            m.keys()
+                .map(|k| {
+                    (
+                        k.split('/')
+                            .next()
+                            .and_then(|n| n.parse().ok())
+                            .unwrap_or(0),
+                        k.clone(),
+                    )
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    ports.sort();
+    ports.into_iter().map(|(_, k)| k).collect()
+}
+
+/// The Run form's port suggestions: what `image` exposes, or None when the
+/// image isn't here yet (or can't be read).
+#[tauri::command]
+pub async fn image_ports(state: State<'_, AppState>, image: String) -> Result<Option<Vec<String>>> {
+    let image = image.trim();
+    if image.is_empty() {
+        return Ok(None);
+    }
+    let docker = state.docker().await?;
+    Ok(docker
+        .image_inspect(image)
+        .await
+        .ok()
+        .map(|v| exposed_ports(&v)))
+}
+
 /// What the image details dialog shows.
 #[derive(Serialize)]
 pub struct ImageDetails {
@@ -1256,6 +1295,13 @@ mod tests {
         // Odd characters never reach the script.
         let args = engine::run_args(&engine::debug_run_request("a'b;rm")).unwrap();
         assert!(args.last().unwrap().contains("debug:abrm "));
+    }
+
+    #[test]
+    fn exposed_ports_sorted() {
+        let v = serde_json::json!({"Config": {"ExposedPorts": {"8443/tcp": {}, "80/tcp": {}, "53/udp": {}}}});
+        assert_eq!(exposed_ports(&v), ["53/udp", "80/tcp", "8443/tcp"]);
+        assert!(exposed_ports(&serde_json::json!({"Config": {}})).is_empty());
     }
 
     #[test]

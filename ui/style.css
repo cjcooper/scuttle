@@ -598,3 +598,42 @@ table.layers tr.empty-layer td { color: var(--muted); }
 .badge.canceled, .badge.inactive { background: color-mix(in srgb, var(--muted) 20%, transparent); }
 .badge.official { background: color-mix(in srgb, var(--accent) 20%, transparent); margin-left: 6px; }
 #hub-results td:nth-child(3) { color: var(--muted); }
+
+/* ---- Containers ▸ Run: image first, the rest on demand ---- */
+.run-form { max-width: 920px; }
+.run-form .run-top { align-items: flex-start; }
+.run-form .run-top label { margin-bottom: 8px; }
+.run-image { font-size: 15px; padding: 9px 11px; }
+.run-paste, .run-preset-save { align-items: center; margin-bottom: 10px; }
+.run-suggest { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 12px; }
+.run-suggest .hint { margin: 0; }
+.run-mode-row { align-items: center; margin: 4px 0 14px; }
+.segmented.run-mode { grid-template-columns: repeat(2, auto); }
+.segmented.run-mode button { padding: 7px 16px; font-size: 13px; }
+.run-mode-row .hint { margin: 0; }
+.run-lists { display: flex; flex-direction: column; gap: 10px; }
+.run-lists:has(.kv-row) { margin-bottom: 8px; }
+.kv-list { display: flex; flex-direction: column; gap: 6px; }
+.kv-list:empty { display: none; }
+.kv-title { color: var(--muted); font-size: 12px; }
+.kv-row { align-items: center; flex-wrap: nowrap; gap: 8px; }
+.form .kv-row input { flex: none; min-width: 0; }
+.form .kv-row input.grow { flex: 1; }
+.form .kv-env input:first-child { width: 190px; }
+.form .kv-port input { width: 110px; }
+.kv-sep { color: var(--muted); }
+.kv-remove { color: var(--muted); padding: 2px 6px; }
+.run-add { gap: 4px; margin-bottom: 6px; }
+.run-add button { color: var(--accent); }
+.run-more { margin: 4px 0 2px; }
+.run-more > summary { cursor: pointer; color: var(--text); font-size: 13px; padding: 6px 0; user-select: none; }
+.run-more > summary .hint { margin: 0; }
+.run-more-body { padding: 8px 0 4px; }
+.run-foot { align-items: center; flex-wrap: nowrap; }
+.run-preview {
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-family: ui-monospace, Menlo, monospace; font-size: 11px; color: var(--muted);
+}
+.run-menu-wrap { position: relative; }
+.dd-menu.run-menu { position: absolute; right: 0; bottom: calc(100% + 6px); min-width: 230px; }
+.run-menu .dd-item:hover { background: var(--accent); color: var(--accent-text); }

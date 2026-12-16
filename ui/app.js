@@ -242,7 +242,7 @@ function renderStatus(s) {
   $("#vm-restart").disabled = !s.managesVm || !!s.busy || !running;
   $("#vm-delete-data").hidden = s.providerId !== "colima";
   $("#vm-delete-data").disabled = !!s.busy;
-  for (const id of ["#prune-dangling", "#prune-unused", "#prune-cache", "#build-submit", "#pull-submit", "#run-submit", "#run-pull"]) {
+  for (const id of ["#prune-dangling", "#prune-unused", "#prune-cache", "#build-submit", "#pull-submit", "#run-submit"]) {
     $(id).disabled = !engineUp() || !!s.busy;
   }
 }
@@ -909,7 +909,6 @@ function shellWords(str) {
 }
 
 const quoteWord = (w) => (/^[A-Za-z0-9_\-./:=@%+,]+$/.test(w) ? w : `'${w.replace(/'/g, `'\\''`)}'`);
-const lines = (v) => v.split("\n").map((s) => s.trim()).filter(Boolean);
 
 // docker run flags that take no value; anything else unknown is assumed to take one.
 const BOOL_FLAGS = new Set(["-i", "-t", "-d", "-P", "--interactive", "--tty", "--detach", "--rm", "--privileged",
@@ -965,6 +964,129 @@ function parseDockerRun(text) {
   return req;
 }
 
+// ---- Run form: list rows (ports, variables, folders)
+
+const KV = {
+  port: {
+    list: "#run-ports-list", title: "Ports",
+    left: { placeholder: "8080", title: "Port on your Mac (or IP:port); empty picks a free one", className: "mono kv-port" },
+    sep: "→",
+    right: { placeholder: "80", title: "Port in the container, e.g. 80 or 53/udp", className: "mono kv-port" },
+    hint: "Mac → container",
+    // "8080:80", "127.0.0.1:8080:80" or "80"
+    split: (v) => { const i = v.lastIndexOf(":"); return i < 0 ? ["", v] : [v.slice(0, i), v.slice(i + 1)]; },
+    join: (a, b) => (b ? (a ? `${a}:${b}` : b) : ""),
+  },
+  env: {
+    list: "#run-env-list", title: "Environment",
+    left: { placeholder: "NAME", className: "mono" },
+    sep: "=",
+    right: { placeholder: "value", className: "mono grow" },
+    split: (v) => { const i = v.indexOf("="); return i < 0 ? [v, ""] : [v.slice(0, i), v.slice(i + 1)]; },
+    join: (a, b) => (a ? `${a}=${b}` : ""),
+  },
+  volume: {
+    list: "#run-volumes-list", title: "Folders and volumes",
+    left: { placeholder: "~/project or a volume name", title: "A folder on your Mac, or a named volume", className: "mono grow" },
+    sep: "→",
+    right: { placeholder: "/app", title: "Path in the container; add :ro for read-only", className: "mono grow" },
+    browse: true,
+    split: (v) => { const i = v.indexOf(":"); return i < 0 ? ["", v] : [v.slice(0, i), v.slice(i + 1)]; },
+    join: (a, b) => (a && b ? `${a}:${b}` : ""),
+  },
+};
+
+function kvChanged() {
+  for (const k of Object.values(KV)) {
+    const list = $(k.list);
+    list.querySelector(".kv-title")?.remove();
+    if (list.querySelector(".kv-row")) list.prepend(el("div", { className: "kv-title" }, k.title));
+  }
+  renderPortSuggestions();
+  runFormChanged();
+}
+
+function addKv(kind, value = "", focus = false) {
+  const k = KV[kind];
+  const [a, b] = value ? k.split(value) : ["", ""];
+  const left = el("input", { ...k.left, value: a });
+  const right = el("input", { ...k.right, value: b });
+  const remove = el("button", { type: "button", className: "ghost small kv-remove", title: "Remove" }, "✕");
+  const row = el("div", { className: `row kv-row kv-${kind}` }, left, el("span", { className: "kv-sep" }, k.sep), right);
+  row.dataset.kind = kind;
+  if (k.browse) {
+    const browse = el("button", { type: "button", className: "ghost small", title: "Choose a folder on your Mac" }, "Browse…");
+    browse.onclick = async () => {
+      const dir = await dialog.open({ directory: true, title: "Share a folder with the container" });
+      if (dir) { left.value = dir; if (!right.value) right.value = `/${dir.split("/").pop()}`; runFormChanged(); }
+    };
+    row.append(browse);
+  }
+  row.append(remove);
+  remove.onclick = () => { row.remove(); kvChanged(); };
+  $(k.list).append(row);
+  kvChanged();
+  if (focus) (kind === "port" && a ? right : left).focus();
+  return row;
+}
+
+function readKv(kind) {
+  return [...$(KV[kind].list).querySelectorAll(".kv-row")]
+    .map((r) => { const [a, b] = r.querySelectorAll("input"); return KV[kind].join(a.value.trim(), b.value.trim()); })
+    .filter(Boolean);
+}
+
+function setKv(kind, values) {
+  $(KV[kind].list).replaceChildren();
+  (values ?? []).forEach((v) => addKv(kind, v));
+  kvChanged();
+}
+
+$("#run-add-port").onclick = () => addKv("port", "", true);
+$("#run-add-env").onclick = () => addKv("env", "", true);
+$("#run-add-volume").onclick = () => addKv("volume", "", true);
+
+// ---- Run form: mode, and --rm following it until changed by hand
+
+let runMode = "interactive";
+let rmTouched = false;
+const rmDefault = () => runMode === "interactive";
+
+function setRunMode(mode) {
+  runMode = mode;
+  document.querySelectorAll("#run-mode button").forEach((b) => {
+    b.classList.toggle("active", b.dataset.mode === mode);
+    b.setAttribute("aria-checked", String(b.dataset.mode === mode));
+  });
+  if (!rmTouched) $("#run-rm").checked = rmDefault();
+  runFormChanged();
+}
+document.querySelectorAll("#run-mode button").forEach((b) => (b.onclick = () => setRunMode(b.dataset.mode)));
+$("#run-rm").addEventListener("change", () => (rmTouched = $("#run-rm").checked !== rmDefault()));
+
+function updateModeHint() {
+  const rm = $("#run-rm").checked;
+  $("#run-mode-hint").textContent = runMode === "interactive"
+    ? `Opens a terminal window. ${rm ? "The container is removed when you exit." : "The container is kept after you exit."}`
+    : `Keeps running in the background; find it under Containers.${rm ? " Removed when it stops." : ""}`;
+}
+
+/** How many "More options" differ from their defaults. */
+function moreCount() {
+  const set = ["#run-name", "#run-entrypoint", "#run-command", "#run-workdir", "#run-platform", "#run-network", "#run-extra"]
+    .filter((id) => $(id).value.trim()).length;
+  return set + ($("#run-user-mode").value ? 1 : 0) + ($("#run-rm").checked !== rmDefault() ? 1 : 0);
+}
+
+function runFormChanged() {
+  updateModeHint();
+  const n = moreCount();
+  $("#run-more-count").textContent = n ? `(${n} set)` : "";
+  updatePreview();
+}
+
+// ---- Run form: fill and read
+
 function fillRunForm(r) {
   $("#run-image").value = r.image ?? "";
   $("#run-name").value = r.name ?? "";
@@ -975,17 +1097,20 @@ function fillRunForm(r) {
   $("#run-user-custom-wrap").hidden = mode !== "custom";
   $("#run-entrypoint").value = r.entrypoint ?? "";
   $("#run-command").value = (r.command ?? []).map(quoteWord).join(" ");
-  $("#run-ports").value = (r.ports ?? []).join("\n");
-  $("#run-env").value = (r.env ?? []).join("\n");
-  $("#run-volumes").value = (r.volumes ?? []).join("\n");
   $("#run-workdir").value = r.workdir ?? "";
   $("#run-platform").value = r.platform ?? "";
   $("#run-network").value = r.network ?? "";
   $("#run-extra").value = (r.extraArgs ?? []).map(quoteWord).join(" ");
-  document.querySelector(`input[name="run-mode"][value="${r.interactive === false ? "detached" : "interactive"}"]`).checked = true;
-  $("#run-rm").checked = !!r.remove;
+  setKv("port", r.ports);
+  setKv("env", r.env);
+  setKv("volume", r.volumes);
+  runMode = r.interactive === false ? "detached" : "interactive";
+  $("#run-rm").checked = r.remove ?? rmDefault();
+  rmTouched = $("#run-rm").checked !== rmDefault();
+  setRunMode(runMode);
+  $("#run-more").open = moreCount() > 0;
   updateAws("run", $("#run-image").value.trim(), r.awsProfile ?? undefined);
-  updatePreview();
+  loadPortSuggestions();
 }
 
 function readRunForm() {
@@ -997,13 +1122,13 @@ function readRunForm() {
     user: mode === "custom" ? $("#run-user-custom").value.trim() : mode,
     entrypoint: opt("#run-entrypoint"),
     command: shellWords($("#run-command").value),
-    ports: lines($("#run-ports").value),
-    env: lines($("#run-env").value),
-    volumes: lines($("#run-volumes").value),
+    ports: readKv("port"),
+    env: readKv("env"),
+    volumes: readKv("volume"),
     workdir: opt("#run-workdir"),
     platform: opt("#run-platform"),
     network: opt("#run-network"),
-    interactive: document.querySelector('input[name="run-mode"]:checked').value === "interactive",
+    interactive: runMode === "interactive",
     remove: $("#run-rm").checked,
     extraArgs: shellWords($("#run-extra").value),
     awsProfile: awsProfile("run"),
@@ -1012,27 +1137,82 @@ function readRunForm() {
 
 async function updatePreview() {
   const req = readRunForm();
-  if (!req.image) { $("#run-preview").textContent = "docker container run … (choose an image)"; return; }
+  const out = $("#run-preview");
+  if (!req.image) { out.textContent = "docker container run … (choose an image)"; out.title = ""; return; }
   try {
-    $("#run-preview").textContent = await call("preview_run", { request: req }, { quiet: true });
+    out.textContent = await call("preview_run", { request: req }, { quiet: true });
   } catch (e) {
-    $("#run-preview").textContent = String(e);
+    out.textContent = String(e);
   }
+  out.title = out.textContent;
 }
 
-$("#run-form").addEventListener("input", updatePreview);
-$("#run-form").addEventListener("change", updatePreview);
+$("#run-form").addEventListener("input", runFormChanged);
+$("#run-form").addEventListener("change", runFormChanged);
 $("#run-user-mode").addEventListener("change", (e) => ($("#run-user-custom-wrap").hidden = e.target.value !== "custom"));
 
+// ---- Run form: suggested ports from the image's EXPOSE
+
+let imagePorts = { image: "", ports: [] };
+let portsTimer;
+function loadPortSuggestions() {
+  clearTimeout(portsTimer);
+  portsTimer = setTimeout(async () => {
+    const image = $("#run-image").value.trim();
+    const ports = image && engineUp() ? await call("image_ports", { image }, { quiet: true }).catch(() => null) : null;
+    if ($("#run-image").value.trim() !== image) return; // changed meanwhile
+    imagePorts = { image, ports: ports ?? [] };
+    renderPortSuggestions();
+  }, 350);
+}
+$("#run-image").addEventListener("input", loadPortSuggestions);
+
+/** A free-looking host port for a container port: low ports move up. */
+const suggestedHostPort = (p) => (p === 80 ? 8080 : p === 443 ? 8443 : p < 1024 ? 8000 + p : p);
+
+function renderPortSuggestions() {
+  const box = $("#run-suggest");
+  const mapped = new Set(readKv("port").map((v) => KV.port.split(v)[1].replace(/\/tcp$/, "")));
+  const open = imagePorts.ports
+    .map((spec) => ({ spec, short: spec.replace(/\/tcp$/, ""), num: parseInt(spec, 10) }))
+    .filter((p) => !mapped.has(p.short));
+  box.hidden = !open.length;
+  if (!open.length) return box.replaceChildren();
+  const name = imagePorts.image.split("/").pop().split(/[:@]/)[0];
+  box.replaceChildren(
+    el("span", { className: "hint" }, `${name} listens on ${imagePorts.ports.join(", ")}.`),
+    ...open.map((p) => {
+      const host = suggestedHostPort(p.num);
+      const b = el("button", { type: "button", className: "small secondary", title: `-p ${host}:${p.short}` }, `Publish on localhost:${host}`);
+      b.onclick = () => addKv("port", `${host}:${p.short}`);
+      return b;
+    }));
+}
+
+// ---- Run form: paste a docker run command
+
+const LOOKS_LIKE_RUN = /^\s*([A-Za-z_][A-Za-z0-9_]*=\S*\s+)*(\S*\/)?(docker|podman)\s+(container\s+)?run\s/;
+
+function fillFromCommand(text) {
+  const req = parseDockerRun(text);
+  if (!req.image) { toast("Couldn't find an image in that command", true); return false; }
+  fillRunForm(req);
+  toast("Form filled from the command");
+  return true;
+}
+
+$("#run-image").addEventListener("paste", (e) => {
+  const text = e.clipboardData?.getData("text") ?? "";
+  if (!LOOKS_LIKE_RUN.test(text)) return;
+  e.preventDefault();
+  fillFromCommand(text);
+});
 $("#paste-parse").onclick = () => {
   const text = $("#paste-command").value.trim();
-  if (!text) return;
-  const req = parseDockerRun(text);
-  if (!req.image) return toast("Couldn't find an image in that command", true);
-  fillRunForm(req);
-  toast("Form filled from command");
+  if (text && fillFromCommand(text)) { $("#paste-command").value = ""; $("#run-paste").hidden = true; }
 };
-$("#paste-command").addEventListener("keydown", (e) => { if (e.key === "Enter") $("#paste-parse").click(); });
+$("#paste-command").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); $("#paste-parse").click(); } });
+$("#paste-cancel").onclick = () => ($("#run-paste").hidden = true);
 
 $("#run-copy").onclick = async () => {
   await updatePreview();
@@ -1057,21 +1237,60 @@ async function runRequest(req) {
   }
 }
 
-$("#run-pull").onclick = async () => {
-  const image = $("#run-image").value.trim();
-  if (!image) { $("#run-image").focus(); return toast("Choose an image first", true); }
-  $("#run-pull").disabled = true;
-  try {
-    await pullImage(image, awsProfile("run"));
-  } finally {
-    $("#run-pull").disabled = !engineUp();
-  }
-};
-
 $("#run-form").onsubmit = (e) => {
   e.preventDefault();
   runRequest(readRunForm());
 };
+
+// ---- Run form: ⋯ menu
+
+const runMenu = $("#run-menu-list");
+const closeRunMenu = () => (runMenu.hidden = true);
+$("#run-menu").onclick = (e) => {
+  e.stopPropagation();
+  $("#run-menu-delete").hidden = !$("#run-preset").value;
+  if ($("#run-preset").value) $("#run-menu-delete").textContent = `Delete preset “${$("#run-preset").value}”`;
+  runMenu.hidden = !runMenu.hidden;
+};
+document.addEventListener("click", (e) => { if (!runMenu.hidden && !runMenu.contains(e.target)) closeRunMenu(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !runMenu.hidden) closeRunMenu(); });
+
+runMenu.querySelectorAll(".dd-item").forEach((item) => (item.onclick = async () => {
+  closeRunMenu();
+  const image = $("#run-image").value.trim();
+  switch (item.dataset.action) {
+    case "pull":
+      if (!image) { $("#run-image").focus(); return toast("Choose an image first", true); }
+      if (!engineUp()) return toast("The engine isn't running", true);
+      await pullImage(image, awsProfile("run"));
+      loadPortSuggestions();
+      break;
+    case "save":
+      if (!image) { $("#run-image").focus(); return toast("Choose an image first", true); }
+      $("#run-preset-save").hidden = false;
+      $("#preset-name").value = $("#run-preset").value || "";
+      $("#preset-name").focus();
+      break;
+    case "paste":
+      $("#run-paste").hidden = false;
+      $("#paste-command").focus();
+      break;
+    case "delete": {
+      const name = $("#run-preset").value;
+      if (!name || !(await confirmAction(`Delete preset “${name}”?`))) return;
+      presets = await call("delete_preset", { name });
+      $("#run-preset").value = "";
+      renderPresets();
+      break;
+    }
+    case "clear":
+      $("#run-preset").value = "";
+      rmTouched = false;
+      fillRunForm({ interactive: true });
+      $("#run-more").open = false;
+      break;
+  }
+}));
 
 // ----------------------------------------------------------------- presets
 
@@ -1081,32 +1300,28 @@ $("#preset-save").onclick = async () => {
   const request = readRunForm();
   if (!request.image) return toast("Choose an image first", true);
   presets = await call("save_preset", { preset: { name, request } });
+  $("#run-preset-save").hidden = true;
   renderPresets();
+  $("#run-preset").value = name;
   toast(`Saved preset “${name}” (also in the menu bar ▸ Run Preset)`);
 };
+$("#preset-name").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); $("#preset-save").click(); } });
+$("#preset-cancel").onclick = () => ($("#run-preset-save").hidden = true);
 
-async function renderPresets() {
-  const body = $("#presets-body");
-  if (!presets.length) {
-    body.replaceChildren(el("tr", {}, el("td", { colSpan: 3, className: "empty" }, "No presets yet — fill the form and Save preset")));
-    return;
-  }
-  const rows = await Promise.all(presets.map(async (p) => {
-    const cmd = await call("preview_run", { request: p.request }, { quiet: true }).catch(String);
-    const run = el("button", { className: "small" }, "Run");
-    run.onclick = () => runRequest(p.request);
-    const edit = el("button", { className: "small secondary" }, "Edit");
-    edit.onclick = () => { fillRunForm(p.request); $("#preset-name").value = p.name; };
-    const del = el("button", { className: "small danger" }, "Delete");
-    del.onclick = async () => {
-      if (!(await confirmAction(`Delete preset “${p.name}”?`))) return;
-      presets = await call("delete_preset", { name: p.name });
-      renderPresets();
-    };
-    return el("tr", {}, el("td", {}, p.name), el("td", { className: "cmd" }, cmd), el("td", { className: "actions" }, run, edit, del));
-  }));
-  body.replaceChildren(...rows);
+function renderPresets() {
+  const sel = $("#run-preset");
+  const keep = sel.value;
+  sel.replaceChildren(el("option", { value: "" }, "Choose a preset…"), ...presets.map((p) => el("option", { value: p.name }, p.name)));
+  sel.value = presets.some((p) => p.name === keep) ? keep : "";
+  $("#run-preset-wrap").hidden = !presets.length;
 }
+$("#run-preset").addEventListener("change", (e) => {
+  e.stopPropagation();
+  const p = presets.find((x) => x.name === e.target.value);
+  if (p) fillRunForm(p.request);
+});
+
+fillRunForm({ interactive: true });
 
 // ----------------------------------------------------------------- history
 

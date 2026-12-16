@@ -113,6 +113,7 @@ pub fn run() {
             commands::push_image,
             commands::tag_image,
             commands::image_details,
+            commands::image_ports,
             commands::scout_available,
             commands::scan_image,
             commands::debug_shell,
