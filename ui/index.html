@@ -255,14 +255,17 @@
             <tbody id="builders-body"></tbody>
           </table>
           <form id="builder-form" class="row" autocomplete="off">
-            <input id="builder-name" class="mono" placeholder="New builder name" required />
             <select id="builder-driver" title="Driver">
-              <option value="docker-container">docker-container</option>
+              <option value="docker-container">BuildKit on this engine (docker-container)</option>
+              <option value="remote">A BuildKit server (remote)</option>
+              <option value="cloud">Docker Build Cloud (cloud)</option>
             </select>
+            <input id="builder-name" class="mono" placeholder="New builder name" />
+            <input id="builder-endpoint" class="grow mono" hidden />
             <input id="builder-platforms" class="grow mono" placeholder="Platforms (blank for the engine's)" list="platforms" />
             <button type="submit" id="builder-create" title="docker buildx create --bootstrap">Create</button>
           </form>
-          <p class="hint">A <code>docker-container</code> builder runs BuildKit in a container on this engine; it can build several platforms at once and export cache. Pick it under <b>Build ▸ Builder</b>.</p>
+          <p class="hint" id="builder-hint"></p>
         </div>
       </div>
 

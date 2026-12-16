@@ -177,24 +177,44 @@ function refreshBuilderChoices() {
   if (engineUp()) loadBuilders();
 }
 
+const DRIVER_HINTS = {
+  "docker-container": "Runs BuildKit in a container on this engine; it can build several platforms at once and export cache. Pick it under <b>Build ▸ Builder</b>.",
+  remote: "Connects to a BuildKit daemon you already run, at a <code>tcp://</code> or <code>unix://</code> address.",
+  cloud: "Builds on Docker Build Cloud (a paid Docker service). Sign in to Docker Hub under <b>Registries</b> first; buildx names the builder <code>cloud-org-builder</code>.",
+};
+function builderDriverChanged() {
+  const d = $("#builder-driver").value;
+  $("#builder-name").hidden = d === "cloud";
+  $("#builder-platforms").hidden = d === "cloud";
+  $("#builder-endpoint").hidden = d === "docker-container";
+  $("#builder-endpoint").placeholder = d === "cloud" ? "org/builder (from Build Cloud)" : "tcp://buildkit.local:1234";
+  $("#builder-hint").innerHTML = DRIVER_HINTS[d];
+}
+$("#builder-driver").addEventListener("change", builderDriverChanged);
+builderDriverChanged();
+
 $("#builders-refresh").onclick = loadBuilders;
 $("#builder-form").onsubmit = async (e) => {
   e.preventDefault();
   const btn = $("#builder-create");
-  const name = $("#builder-name").value.trim();
+  const cloud = $("#builder-driver").value === "cloud";
+  const name = cloud ? $("#builder-endpoint").value.trim() : $("#builder-name").value.trim();
+  if (!name) return (cloud ? $("#builder-endpoint") : $("#builder-name")).focus();
   btn.disabled = true;
   btn.textContent = "Creating…";
-  toast(`Creating builder ${name}; the first start pulls BuildKit`);
+  toast($("#builder-driver").value === "docker-container" ? `Creating builder ${name}; the first start pulls BuildKit` : `Connecting builder ${name}…`);
   try {
     await call("create_builder", {
       name,
       driver: $("#builder-driver").value,
       platforms: $("#builder-platforms").value.trim(),
+      endpoint: $("#builder-endpoint").value.trim() || null,
       taskId: newTask("builder"),
     });
     toast(`Builder ${name} is ready`);
     $("#builder-name").value = "";
     $("#builder-platforms").value = "";
+    $("#builder-endpoint").value = "";
   } finally {
     btn.disabled = false;
     btn.textContent = "Create";

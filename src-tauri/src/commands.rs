@@ -610,12 +610,19 @@ pub async fn create_builder(
     name: String,
     driver: String,
     platforms: String,
+    endpoint: Option<String>,
     task_id: String,
 ) -> Result<()> {
     let docker = app.state::<AppState>().docker().await?;
     let sink = log_sink(&app, &task_id);
     let result = docker
-        .create_builder(&name, &driver, &platforms, sink.clone())
+        .create_builder(
+            &name,
+            &driver,
+            &platforms,
+            endpoint.as_deref().unwrap_or(""),
+            sink.clone(),
+        )
         .await;
     if let Err(e) = &result {
         sink(&format!("Creating the builder failed: {e}"));

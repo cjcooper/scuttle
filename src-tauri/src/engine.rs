@@ -381,6 +381,65 @@ pub fn parse_build_records(out: &str) -> Result<Vec<BuildRecord>> {
 }
 
 /// Builder names buildx accepts for `create --name`.
+/// `docker buildx create` arguments. `docker-container` (BuildKit in a
+/// container here) and `remote` (an existing BuildKit at `endpoint`, e.g.
+/// `tcp://host:1234`) take a name; `cloud` takes Docker Build Cloud's
+/// `org/builder` as `endpoint` and buildx names it `cloud-org-builder`.
+pub fn create_builder_args(
+    name: &str,
+    driver: &str,
+    platforms: &str,
+    endpoint: &str,
+) -> Result<Vec<String>> {
+    let (name, endpoint, platforms) = (name.trim(), endpoint.trim(), platforms.trim());
+    let driver = match driver.trim() {
+        "" => "docker-container",
+        d @ ("docker-container" | "remote" | "cloud") => d,
+        _ => return Err(AppError::msg("unknown builder driver")),
+    };
+    let mut args: Vec<String> = vec!["buildx".into(), "create".into()];
+    if driver == "cloud" {
+        let ok = endpoint
+            .split_once('/')
+            .is_some_and(|(org, b)| valid_builder_name(org) && valid_builder_name(b));
+        if !ok {
+            return Err(AppError::msg(
+                "Enter the Build Cloud builder as org/builder (from Docker Build Cloud's settings)",
+            ));
+        }
+        args.extend(["--driver".into(), "cloud".into(), endpoint.into()]);
+    } else {
+        if !valid_builder_name(name) {
+            return Err(AppError::msg(
+                "Builder names use letters, digits, '-', '_' and '.'",
+            ));
+        }
+        args.extend([
+            "--name".into(),
+            name.into(),
+            "--driver".into(),
+            driver.into(),
+        ]);
+        if !platforms.is_empty() {
+            args.extend(["--platform".into(), platforms.into()]);
+        }
+        if driver == "remote" {
+            let scheme_ok = ["tcp://", "unix://", "docker-container://", "kube-pod://"]
+                .iter()
+                .any(|s| endpoint.starts_with(s));
+            if !scheme_ok || endpoint.contains(char::is_whitespace) {
+                return Err(AppError::msg(
+                    "Enter the BuildKit address, e.g. tcp://buildkit.local:1234",
+                ));
+            }
+            args.push(endpoint.into());
+        }
+    }
+    // Start it now, so problems show here rather than on the first build.
+    args.push("--bootstrap".into());
+    Ok(args)
+}
+
 fn valid_builder_name(name: &str) -> bool {
     !name.is_empty()
         && !name.starts_with('-')
@@ -998,27 +1057,13 @@ impl Docker {
         name: &str,
         driver: &str,
         platforms: &str,
+        endpoint: &str,
         sink: LineSink,
     ) -> Result<()> {
-        let name = name.trim();
-        if !valid_builder_name(name) {
-            return Err(AppError::msg(
-                "Builder names use letters, digits, '-', '_' and '.'",
-            ));
-        }
-        let driver = match driver.trim() {
-            "" => "docker-container",
-            d => d,
-        };
-        let mut args = vec!["buildx", "create", "--name", name, "--driver", driver];
-        let platforms = platforms.trim();
-        if !platforms.is_empty() {
-            args.extend(["--platform", platforms]);
-        }
-        // Start it now, so problems show here rather than on the first build.
-        args.push("--bootstrap");
-        sink(&format!("$ docker {}", args.join(" ")));
-        process::stream(self.command(&args)?, sink).await
+        let args = create_builder_args(name, driver, platforms, endpoint)?;
+        let argv: Vec<&str> = args.iter().map(String::as_str).collect();
+        sink(&format!("$ docker {}", argv.join(" ")));
+        process::stream(self.command(&argv)?, sink).await
     }
 
     /// `docker buildx use`: the builder `docker build` uses on this engine
@@ -1535,6 +1580,23 @@ mod tests {
         assert!(!valid_builder_name("bad name"));
         assert!(!valid_builder_name(""));
         assert!(!valid_builder_name("-x"));
+        let line = |n, d, p, e| create_builder_args(n, d, p, e).map(|a| a.join(" "));
+        assert_eq!(
+            line("multi", "", "linux/amd64,linux/arm64", "").unwrap(),
+            "buildx create --name multi --driver docker-container --platform linux/amd64,linux/arm64 --bootstrap"
+        );
+        assert_eq!(
+            line("bk", "remote", "", "tcp://10.0.0.5:1234").unwrap(),
+            "buildx create --name bk --driver remote tcp://10.0.0.5:1234 --bootstrap"
+        );
+        assert!(line("bk", "remote", "", "http://x").is_err());
+        assert_eq!(
+            line("", "cloud", "ignored", "acme/fast").unwrap(),
+            "buildx create --driver cloud acme/fast --bootstrap"
+        );
+        assert!(line("", "cloud", "", "acme").is_err());
+        assert!(line("", "cloud", "", "-x/y").is_err());
+        assert!(line("x", "kubernetes", "", "").is_err());
     }
 
     #[test]
