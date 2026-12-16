@@ -141,6 +141,7 @@
       <div class="card" id="models-card" hidden>
         <div class="row">
           <h2 class="grow">AI models</h2>
+          <button id="model-setup" class="ghost small" title="colima model setup: install or update the model runner in the VM">Set up runner</button>
           <button id="models-refresh" class="ghost" title="Refresh">↻</button>
         </div>
         <p class="hint" id="models-unavailable" hidden></p>
@@ -150,6 +151,12 @@
           <button type="submit" id="model-pull" title="colima model pull">Pull</button>
           <button type="button" class="secondary" id="model-run" title="colima model run: chat in your terminal app">Chat in terminal</button>
         </form>
+        <div class="row model-serve">
+          <label class="check">Serve an API on port <input id="model-port" type="number" min="1024" max="65535" value="8080" /></label>
+          <button type="button" class="secondary" id="model-serve" title="colima model serve: an OpenAI-compatible API at /v1 and a chat page, in your terminal app until Ctrl-C. Uses the model above, or lets you pick in the page when empty.">Serve</button>
+          <button type="button" class="ghost" id="model-open" title="Open the chat page in your browser">Open web UI</button>
+          <code class="hint grow" id="model-endpoint"></code>
+        </div>
         <p class="hint">Colima's model runner (Docker Model Runner or Ramalama, chosen in the profile's settings) needs a <code>krunkit</code> VM for GPU access.</p>
       </div>
       <div class="card">

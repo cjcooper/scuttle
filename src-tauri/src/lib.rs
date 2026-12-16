@@ -123,6 +123,7 @@ pub fn run() {
             models::colima_models,
             models::colima_model_pull,
             models::colima_model_run,
+            models::colima_model_setup,
             kube::kube_use_context,
             kube::colima_kubernetes_status,
             kube::colima_kubernetes,

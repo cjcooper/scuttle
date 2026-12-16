@@ -40,7 +40,7 @@ Status: ☐ not started · ◐ in progress · ☑ done · ✗ out of scope
 | ☐ | Auto-update | Built in | Homebrew only | Tauri updater plugin; needs a signing key and a place to host the update manifest, so it waits on a decision |
 | ☑ | Troubleshoot page | Diagnostics bundle, factory reset, clean/purge data | **Runtime ▸ Troubleshoot**: a diagnostics report to review, copy or save, and **Reset Scuttle…** (preferences, presets, and optionally history, compose registrations and the login item); resetting or purging a VM stays in the Colima **Data** tab | Scuttle's reset leaves VMs and their data alone by design |
 | ◐ | Docker Debug | Shell into slim images without a shell | **Debug** on a running container's page, and offered when Shell finds no shell: a busybox container sharing its processes and network, starting in its filesystem (`/proc/1/root`). Stopped containers: a throwaway snapshot (`container commit`) run with busybox tools mounted, removed when the window closes | Busybox tools only, no package installs; no debugging of an image without a container |
-| ◐ | Docker Model Runner UI | Pull and run models | **Runtime ▸ AI models** (Colima): list, pull, chat in the terminal | Needs a krunkit VM; untested here (the dev VM is vz). No serve/API controls yet |
+| ◐ | Docker Model Runner UI | Pull and run models | **Runtime ▸ AI models** (Colima): list, pull, chat in the terminal, serve an OpenAI-compatible API and open its web UI, set up or update the runner | Needs a krunkit VM; untested here (the dev VM is vz) |
 | ✗ | Extensions marketplace | | | Large surface; no plan |
 | ✗ | Dev Environments, Docker Init | | | |
 | ✗ | Ask Gordon (AI assistant) | | | |

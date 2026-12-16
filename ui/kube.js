@@ -102,7 +102,7 @@ async function loadModels() {
     $("#models-unavailable").textContent = list.unavailable ?? "";
     $("#models-list").hidden = !!list.unavailable;
     $("#models-list").textContent = list.output.trim() || "No models pulled yet.";
-    for (const id of ["#model-pull", "#model-run"]) $(id).disabled = !!list.unavailable;
+    for (const id of ["#model-pull", "#model-run", "#model-serve", "#model-open"]) $(id).disabled = !!list.unavailable;
   } catch (e) {
     $("#models-unavailable").hidden = false;
     $("#models-unavailable").textContent = String(e);
@@ -130,4 +130,39 @@ $("#model-run").onclick = () => {
   const model = $("#model-name").value.trim();
   if (!model) return $("#model-name").focus();
   call("colima_model_run", { profile: status.profile, model });
+};
+
+const modelPort = () => {
+  const p = Number($("#model-port").value);
+  return Number.isInteger(p) && p >= 1024 && p <= 65535 ? p : null;
+};
+function showEndpoint() {
+  const p = modelPort();
+  $("#model-endpoint").textContent = p ? `API: http://localhost:${p}/v1` : "Pick a port from 1024 to 65535";
+}
+$("#model-port").oninput = showEndpoint;
+showEndpoint();
+$("#model-serve").onclick = async () => {
+  const port = modelPort();
+  if (!port) return $("#model-port").focus();
+  try {
+    await call("colima_model_run", { profile: status.profile, model: $("#model-name").value.trim(), servePort: port });
+    toast(`Serving on port ${port} in your terminal app; press Ctrl-C there to stop`);
+  } catch { /* call showed the error */ }
+};
+$("#model-open").onclick = () => {
+  const port = modelPort();
+  if (port) window.__TAURI__.opener.openUrl(`http://localhost:${port}`);
+};
+$("#model-setup").onclick = async () => {
+  const btn = $("#model-setup");
+  btn.disabled = true;
+  $("#activity").open = true;
+  try {
+    await call("colima_model_setup", { profile: status.profile, taskId: newTask("model") });
+    toast("Model runner is set up");
+  } finally {
+    btn.disabled = false;
+    loadModels();
+  }
 };

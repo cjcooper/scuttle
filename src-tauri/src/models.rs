@@ -82,29 +82,70 @@ pub async fn colima_model_pull(
     result
 }
 
-/// `colima model run NAME` (an interactive chat) in the user's terminal app.
-#[tauri::command]
-pub fn colima_model_run(app: AppHandle, profile: String, model: String) -> Result<()> {
+/// The `colima model` arguments for a chat (`run MODEL`) or an API server
+/// (`serve [MODEL] --port N`); the server's model is optional.
+fn terminal_args(profile: &str, model: &str, serve: Option<u16>) -> Result<Vec<String>> {
     let model = model.trim();
-    if !valid_model(model) {
+    if !(model.is_empty() && serve.is_some()) && !valid_model(model) {
         return Err(AppError::msg("Enter a model name such as ai/smollm2"));
     }
+    let mut args: Vec<String> = ["model", "-p", profile].map(String::from).to_vec();
+    match serve {
+        None => args.extend(["run".into(), model.into()]),
+        Some(port) => {
+            args.push("serve".into());
+            if !model.is_empty() {
+                args.push(model.into());
+            }
+            args.extend(["--port".into(), port.to_string()]);
+        }
+    }
+    Ok(args)
+}
+
+/// `colima model run NAME` (an interactive chat), or with `serve_port`
+/// `colima model serve [NAME] --port N` (an OpenAI-compatible API and chat
+/// web UI until Ctrl-C), in the user's terminal app.
+#[tauri::command]
+pub fn colima_model_run(
+    app: AppHandle,
+    profile: String,
+    model: String,
+    serve_port: Option<u16>,
+) -> Result<()> {
+    let args = terminal_args(&profile, &model, serve_port)?;
     let colima =
         process::resolve("colima").ok_or_else(|| AppError::msg("`colima` was not found"))?;
-    let line = [
-        colima.to_string_lossy().as_ref(),
-        "model",
-        "-p",
-        &profile,
-        "run",
-        model,
-    ]
-    .iter()
-    .map(|a| shell_quote(a))
-    .collect::<Vec<_>>()
-    .join(" ");
+    let line = std::iter::once(colima.to_string_lossy().into_owned())
+        .chain(args)
+        .map(|a| shell_quote(&a))
+        .collect::<Vec<_>>()
+        .join(" ");
+    let model = model.trim();
+    let title = match serve_port {
+        Some(port) => format!(
+            "{} API on :{port}",
+            if model.is_empty() { "Model" } else { model }
+        ),
+        None => format!("{model} (model)"),
+    };
     let terminal = app.state::<AppState>().preferences().terminal;
-    crate::terminal::launch(&line, &format!("{model} (model)"), &terminal)
+    crate::terminal::launch(&line, &title, &terminal)
+}
+
+/// `colima model setup`: install or update the model runner in the VM.
+#[tauri::command]
+pub async fn colima_model_setup(app: AppHandle, profile: String, task_id: String) -> Result<()> {
+    let sink = log_sink(&app, &task_id);
+    sink(&format!("$ colima model setup -p {profile}"));
+    let mut cmd = process::command("colima")?;
+    cmd.args(["model", "-p", &profile, "setup"]);
+    let result = process::stream(cmd, sink.clone()).await;
+    if let Err(e) = &result {
+        sink(&format!("Setup failed: {}", colima_message(&e.to_string())));
+    }
+    crate::background::task_finished(&app, "Model runner setup", &result);
+    result
 }
 
 #[cfg(test)]
@@ -119,6 +160,28 @@ mod tests {
         assert!(!valid_model("a b"));
         assert!(!valid_model("x;rm"));
         assert!(!valid_model(""));
+    }
+
+    #[test]
+    fn chat_and_serve_args() {
+        assert_eq!(
+            terminal_args("default", "ai/smollm2", None)
+                .unwrap()
+                .join(" "),
+            "model -p default run ai/smollm2"
+        );
+        assert_eq!(
+            terminal_args("gpu", "", Some(8080)).unwrap().join(" "),
+            "model -p gpu serve --port 8080"
+        );
+        assert_eq!(
+            terminal_args("gpu", "ai/smollm2", Some(9000))
+                .unwrap()
+                .join(" "),
+            "model -p gpu serve ai/smollm2 --port 9000"
+        );
+        assert!(terminal_args("gpu", "", None).is_err());
+        assert!(terminal_args("gpu", "--x", Some(1)).is_err());
     }
 
     #[test]
