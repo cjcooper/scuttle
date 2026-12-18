@@ -193,6 +193,15 @@ nav { display: flex; flex-direction: column; gap: 1px; padding: 0 8px 12px; }
   background: var(--panel); border: 1px solid var(--border); border-radius: 8px;
   box-shadow: 0 8px 24px rgb(0 0 0 / .16), 0 1px 3px rgb(0 0 0 / .1);
 }
+/* A select's menu: filter field on top, the options scroll below it. */
+.dd > .dd-menu:not([hidden]) { display: flex; flex-direction: column; overflow: hidden; }
+.dd .dd-filter {
+  flex: none; width: 100%; min-width: 0; margin: 0 0 4px; padding: 5px 8px;
+  border-radius: 5px; box-sizing: border-box;
+}
+.dd .dd-filter:focus { outline: none; border-color: var(--accent); }
+.dd-list { flex: 0 1 auto; min-height: 0; overflow-y: auto; }
+.dd-empty { padding: 5px 10px 5px 8px; color: var(--muted); }
 .dd-item {
   display: flex; align-items: center; gap: 8px; padding: 5px 10px 5px 8px;
   border-radius: 5px; white-space: nowrap; cursor: default; color: var(--text);
