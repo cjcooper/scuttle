@@ -1,6 +1,6 @@
 [package]
 name = "scuttle"
-version = "0.1.16"
+version = "0.1.17"
 description = "Menu bar controller for Colima, Docker and similar container runtimes"
 authors = ["it-problems"]
 license = "MIT"
