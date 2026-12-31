@@ -43,7 +43,7 @@ jobs:
           workspaces: src-tauri
 
       - name: Install the Tauri CLI
-        run: cargo install --locked tauri-cli@2.13.0
+        run: cargo install --locked tauri-cli@2.13.1
 
       - name: Lint
         working-directory: src-tauri
